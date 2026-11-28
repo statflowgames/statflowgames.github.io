@@ -293,7 +293,7 @@ class MapScene extends Phaser.Scene {
     const nodes = chapterNodes(ch);
     const replay = ch < s.ch;
     const open = replay ? Object.keys(nodes) : openNodes(s, ch);
-    const chosen = s.route['c' + ch];
+    const chosen = s.route['c' + ch], both = bothRoutes(ch);
     if (this.nodeLayer) this.nodeLayer.destroy();
     const L = this.add.container(0, 0).setDepth(20);
     // 캠프(출발점)
@@ -305,7 +305,7 @@ class MapScene extends Phaser.Scene {
       const [x, y] = this.pos(id);
       const done = nodeCleared(s, ch, id);
       const isOpen = open.includes(id) && !(!replay && done);
-      const closed = !replay && n.route && chosen && n.route !== chosen;
+      const closed = !replay && n.route && chosen && n.route !== chosen && !both;
       const big = n.type === 'boss';
       const r = big ? 34 : 24;
       const col = done ? 0xe0b45a : isOpen ? 0xfff2c0 : 0x6a5a48;
@@ -332,14 +332,16 @@ class MapScene extends Phaser.Scene {
     // 갈림길 이름
     const [ax, ay] = this.pos('a2'), [bx, by] = this.pos('b2');
     const C = CHAPTERS[ch - 1];
-    L.add(UI.text(this, ax, ay - 52, 'A · ' + C.routeA, 20, chosen === 'B' && !replay ? '#8a7a68' : '#fff2c0', { bold: true, st: 5 }).setOrigin(0.5));
-    L.add(UI.text(this, bx, by - 46, 'B · ' + C.routeB, 20, chosen === 'A' && !replay ? '#8a7a68' : '#fff2c0', { bold: true, st: 5 }).setOrigin(0.5));
+    L.add(UI.text(this, ax, ay - 52, 'A · ' + C.routeA, 20, chosen === 'B' && !replay && !both ? '#8a7a68' : '#fff2c0', { bold: true, st: 5 }).setOrigin(0.5));
+    L.add(UI.text(this, bx, by - 46, 'B · ' + C.routeB, 20, chosen === 'A' && !replay && !both ? '#8a7a68' : '#fff2c0', { bold: true, st: 5 }).setOrigin(0.5));
     // 🆕 길마다 얻는 것
     const RT = typeof ROUTES !== 'undefined' && ROUTES[ch];
     if (RT) {
-      L.add(UI.text(this, ax, ay - 30, RT.A.tag, 15, chosen === 'B' && !replay ? '#6a5a48' : '#ffd38a', { st: 4 }).setOrigin(0.5));
-      L.add(UI.text(this, bx, by - 24, RT.B.tag, 15, chosen === 'A' && !replay ? '#6a5a48' : '#c8b8ff', { st: 4 }).setOrigin(0.5));
+      L.add(UI.text(this, ax, ay - 30, RT.A.tag, 15, chosen === 'B' && !replay && !both ? '#6a5a48' : '#ffd38a', { st: 4 }).setOrigin(0.5));
+      L.add(UI.text(this, bx, by - 24, RT.B.tag, 15, chosen === 'A' && !replay && !both ? '#6a5a48' : '#c8b8ff', { st: 4 }).setOrigin(0.5));
     }
+    // 🆕 2026-11-28 두 길 모두인 장: 보스 아래에 안내
+    if (both && !replay && !nodeCleared(s, ch, 'boss') && !(nodeCleared(s, ch, 'a4') && nodeCleared(s, ch, 'b4'))) { const [bx2, by2] = this.pos('boss'); const t = UI.text(this, bx2 + 40, by2 + 30, '두 길을 모두 깨면 열려요', 16, '#ffd38a', { st: 4 }).setOrigin(0, 0); UI.fit(t, 165, 0.6); L.add(t); }
     // 🆕 숨은 보물을 찾은 스테이지에 별
     for (const [id, n] of Object.entries(nodes)) if (n.stage && s.secrets && s.secrets[n.stage]) { const [x, y] = this.pos(id); L.add(UI.text(this, x - 22, y - 30, '★', 18, '#ffe27a', { st: 4 }).setOrigin(0.5)); }
     if (typeof HiddenRoute !== 'undefined') HiddenRoute.mapMark(this, L, nodes, ch);   // 🆕 2026-11-24 숨은 길 ◇·◆
@@ -369,17 +371,21 @@ class MapScene extends Phaser.Scene {
     } else desc = '이야기와 선택이 기다린다.';
     // 🆕 갈림길은 얻는 것과 감수할 것을 먼저 보여 준다
     const RT = n.route && typeof ROUTES !== 'undefined' && ROUTES[ch] && ROUTES[ch][n.route];
-    if (RT && (id === 'a1' || id === 'b1') && !s.route['c' + ch] && ch === s.ch) desc = tf('얻는 것 · {0}\n감수할 것 · {1}', RT.gain, RT.risk);
-    else if (RT && st) desc += tf('\n길의 규칙 · {0}', RT.rule.ko);
-    if (st && !STAGES[n.stage].boss && !(n.route && !s.route['c' + ch] && ch === s.ch)) desc += (s.secrets && s.secrets[n.stage]) ? '   ★ 숨은 보물 찾음' : '   숨은 보물 ?';
+    const both = bothRoutes(ch), effRule = n.route ? routeRuleFor(s, ch, n.route) : null;   // ✏️ 2026-11-28 두 길 모두인 장의 두 번째 길은 수월한 규칙
+    const pick = !!RT && (id === 'a1' || id === 'b1') && ch === s.ch && (!s.route['c' + ch] || both && !nodeCleared(s, ch, id));
+    if (pick) desc = tf('얻는 것 · {0}\n감수할 것 · {1}', RT.gain, effRule === RT.rule ? RT.risk : effRule.ko);
+    else if (RT && st) desc += tf('\n길의 규칙 · {0}', effRule.ko);
+    if (st && !STAGES[n.stage].boss && !pick && !(n.route && !s.route['c' + ch] && ch === s.ch)) desc += (s.secrets && s.secrets[n.stage]) ? '   ★ 숨은 보물 찾음' : '   숨은 보물 ?';
     if (st && typeof HiddenRoute !== 'undefined') desc += HiddenRoute.mapDesc(ch, n.stage);   // 🆕 숨은 길
     if (typeof MoonW !== 'undefined') desc += MoonW.mapDesc(ch, id);   // 🆕 2026-11-25 달의 시련·달 너머
-    if (n.route && !s.route['c' + ch] && ch === s.ch) desc += '\n※ 고르면 이번 회차엔 다른 길이 막혀요';
+    if (n.route && !s.route['c' + ch] && ch === s.ch) desc += both ? '\n※ 이 장은 두 길을 모두 지나야 보스에게 갈 수 있어요. 먼저 갈 길만 골라요' : '\n※ 고르면 이번 회차엔 다른 길이 막혀요';
+    const lockBoth = both && id === 'boss' && ch === s.ch && !openNodes(s, ch).includes('boss') && !nodeCleared(s, ch, 'boss');   // 🆕 2026-11-28 출발 버튼 자리에 안내
     c.add(UI.text(this, W / 2 - 370, H - 98, desc, 19, '#e8dcc8', { wrap: 560, ls: 4 }));
     const replay = ch < s.ch;
     const again = n.type === 'trial' || n.type === 'final';   // 🆕 달의 시련·달 너머는 다른 주인공으로 다시 할 수 있다
     const can = replay ? true : openNodes(s, ch).includes(id) && (!nodeCleared(s, ch, id) || again);
     if (can || (replay && n.type !== 'event')) c.add(UI.button(this, W / 2 + 300, H - 80, replay || nodeCleared(s, ch, id) ? '다시 하기' : '출발', () => this.startNode(id), { w: 170, h: 64, size: 28 }));
+    else if (lockBoth) { const t = UI.text(this, W / 2 + 300, H - 80, '두 길을 모두 깨면 열려요', 20, '#ffd38a', { bold: true, st: 4, align: 'center', wrap: 190 }).setOrigin(0.5); UI.fitBox(t, 100, 0.6); c.add(t); }
     this.info = c;
     if (!quiet) SFX.go();
   }

@@ -122,7 +122,7 @@ class Game extends Phaser.Scene {
     this.rule = this.def.rule || {};
     // 🆕 갈림길 규칙 (이야기 모드의 a·b 노드)
     const rnode = this.cfg.node || '';
-    this.routeRule = (this.mode === 'story' && /^[ab]\d$/.test(rnode) && typeof ROUTES !== 'undefined' && ROUTES[this.cfg.ch]) ? ROUTES[this.cfg.ch][rnode[0].toUpperCase()].rule : null;
+    this.routeRule = (this.mode === 'story' && /^[ab]\d$/.test(rnode) && typeof ROUTES !== 'undefined' && ROUTES[this.cfg.ch]) ? routeRuleFor(s, this.cfg.ch, rnode[0].toUpperCase()) : null;   // ✏️ 2026-11-28 두 길 모두인 장의 두 번째 길은 수월한 규칙
     if (this.routeRule) this.rule = { ...this.routeRule, ...this.rule };
     this.ch = this.tower ? this.def.chScale : this.cfg.ch;
     this.theme = THEMES[this.def.theme] || THEMES.forest;

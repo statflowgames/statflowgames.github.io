@@ -536,8 +536,9 @@ function openNodes(s, ch) {
   for (const id of done) for (const nx of nodes[id].next) {
     if (done.includes(nx)) continue;
     // 갈림길은 한 번 고르면 그 장에서는 다른 쪽을 막는다
-    const r = nodes[nx].route, chosen = s.route['c' + ch];
-    if (r && chosen && r !== chosen) continue;
+    const r = nodes[nx].route, chosen = s.route['c' + ch], both = typeof bothRoutes === 'function' && bothRoutes(ch);
+    if (r && chosen && r !== chosen && !both) continue;
+    if (both && nx === 'boss' && !(done.includes('a4') && done.includes('b4'))) continue;   // 🆕 2026-11-28 두 길 모두 깨야 보스
     out.add(nx);
   }
   return [...out];

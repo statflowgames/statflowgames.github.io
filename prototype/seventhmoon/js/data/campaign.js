@@ -166,11 +166,22 @@ const ROUTES = {
        B: { gain: '요새 보물고 (장비 상자 · 금화) · 드워프와 리세의 이야기', risk: '드워프 요새 — 적 체력 +20%', tag: '보물 · 이야기', rule: { hpMul: 1.2, ko: '드워프 요새 — 적 체력 +20%' } } },
   5: { A: { gain: '은월의 월석 (진 엔딩 조건) · 중간 보스 「마도 골렘 칠호」 전리품', risk: '월석으로 움직이는 골렘 격납고 — 정예가 훨씬 자주 나온다', tag: '월석 · 전리품', rule: { eliteAdd: 0.25, ko: '골렘 격납고 — 정예 크게 증가' } },
        B: { gain: '하피 둥지의 보물 (장비 상자 · 금화) · 바람과 리세의 이야기', risk: '돌풍 — 적이 빨라진다', tag: '보물 · 이야기', rule: { speedMul: 1.2, ko: '돌풍 — 적 이동 속도 +20%' } } },
-  6: { A: { gain: '중간 보스 「흑월 오르벡스」 전리품 · 금화 +30%', risk: '거울 속 그림자 — 정예가 더 자주 나온다', tag: '전리품 · 금화', rule: { ...ROUTE_A_RULE, ko: '정면 돌파 — 정예 증가 · 금화 +30%' } },
-       B: { gain: '녹월의 월석 (진 엔딩 조건) · 첫 영웅의 이야기', risk: '무덤의 냉기 — 회복 하트 없음 · 받는 피해 +10%', tag: '월석 · 이야기', rule: { noHeart: true, dmgMul: 1.1, ko: '무덤의 냉기 — 회복 하트 없음 · 받는 피해 +10%' } } },
+  6: { A: { gain: '중간 보스 「흑월 오르벡스」 전리품 · 금화 +30%', risk: '거울 속 그림자 — 정예가 더 자주 나온다', tag: '전리품 · 금화', rule: { ...ROUTE_A_RULE, ko: '정면 돌파 — 정예 증가 · 금화 +30%' },
+            second: { ko: '그림자가 흩어진 회랑 — 정예 증가 없음' } },   // 🆕 2026-11-28 B를 먼저 깨면 (금화 +30%도 없음)
+       B: { gain: '녹월의 월석 (진 엔딩 조건) · 첫 영웅의 이야기', risk: '무덤의 냉기 — 회복 하트 없음 · 받는 피해 +10%', tag: '월석 · 이야기', rule: { noHeart: true, dmgMul: 1.1, ko: '무덤의 냉기 — 회복 하트 없음 · 받는 피해 +10%' },
+            second: { noHeart: true, ko: '약해진 냉기 — 회복 하트 없음' } } },   // 🆕 2026-11-28 A를 먼저 깨면
 };
 // 🆕 핵심 아이템(월석·흑월 씨앗)이 있는 길. 적지 않은 장은 B(b3 보물), A면 중간 보스(a3)가 지키고 있다.
 // 2장은 갈림길에 핵심 아이템이 없다 (백월은 보스 뒤 공통 장면에서 오델리아가 맡긴다)
+// 🆕 2026-11-28 두 길 모두: 이 장은 A·B를 다 깨야 보스가 열린다. 고르는 건 순서뿐 (먼저 간 길 = s.route)
+//   두 번째 길은 ROUTES[ch][길].second 규칙으로 수월해진다 (보상이 두 배가 되니 금화 보너스도 뺀다)
+const BOTH_ROUTES = { 6: true };
+function bothRoutes(ch) { return !!BOTH_ROUTES[ch]; }
+function routeRuleFor(s, ch, L) {
+  const R = typeof ROUTES !== 'undefined' && ROUTES[ch] && ROUTES[ch][L]; if (!R) return null;
+  const first = s && s.route && s.route['c' + ch];
+  return bothRoutes(ch) && first && first !== L && R.second ? R.second : R.rule;
+}
 const KEY_ROUTE = { 2: 'none', 4: 'A', 5: 'A', 7: 'A', 9: 'A', 11: 'A' };
 function keyRoute(ch) { return KEY_ROUTE[ch] || 'B'; }
 // 장의 노드 목록 (id, 종류, 스테이지 키, 다음 노드)
