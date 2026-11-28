@@ -542,7 +542,15 @@ const SFX = (() => {
   const gated = (key, k, ms, fn) => { if (!has(key)) return false; if (gate(k, ms)) fn(); return true; };
   prefer('hit', (heavy, x) => gated('hit_light', 'hitS', 25, () => sample(heavy ? 'hit_heavy' : 'hit_light', { x, vol: 1 })));
   prefer('crit', x => sample('hit_crit', { x, vol: 0.9 }));
-  prefer('bash', x => sample('shield_bash', { x }));
+  // ✏️ 2026-11-29 방패 타격: shield_bash 음원은 1.1kHz 쇳소리가 0.7초 울려 콤보마다 깡통 소리처럼 거슬렸다
+  //   → 보통(콤보 3타·올려치기 등)은 둔탁한 합성 '퍽'만, 큰 기술(회피 반격·마무리)만 음원을 낮고 짧게. 여러 적을 한 번에 쳐도 한 번만
+  prefer('bash', (x, big) => {
+    if (!gate('bashS', 90)) return true;
+    tone({ type: 'triangle', f0: 210, f1: 120, dur: 0.1, g: 0.35, x, wet: 0.02 });
+    noise({ type: 'lowpass', f0: 900, f1: 220, q: 0.7, dur: 0.08, g: 0.4, x, wet: 0.02 });
+    if (big && has('shield_bash')) sample('shield_bash', { x, vol: 0.32, rate: 0.8, duration: 0.16, fade: 0.1, wet: 0.03 });
+    return true;
+  });
   prefer('guard', x => gated('block', 'guardS', 40, () => sample('block', { x })));
   prefer('parry', x => sample('parry', { x }));
   prefer('step', (kind = 'armor', x) => {

@@ -225,7 +225,7 @@ const StageEvents = {
     g.lineBetween(tail[0][0], tail[0][1], tail[1][0], tail[1][1]); g.lineBetween(tail[1][0], tail[1][1], tail[2][0], tail[2][1]);
     body.setPosition(bx + pad, by + pad);
     c.add(g); c.add(body); if (name) c.add(name);
-    c.body = body; c.full = tr(b.t);   // ✏️ 2026-11-26 다국어: 번역한 줄을 한 글자씩 c.at = at; c.bw = bw;
+    c.body = body; c.full = tr(b.t); c.at = at; c.bw = bw;   // ✏️ 2026-11-26 다국어: 번역한 줄을 한 글자씩 / ✏️ 2026-11-29 주석에 묻혀 있던 c.at·c.bw 되살림 (말풍선이 화면 밖에 떠서 빈 장면만 보이던 문제)
     this.place(sc, c);
     return c;
   },

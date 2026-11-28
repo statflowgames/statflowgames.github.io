@@ -1085,7 +1085,7 @@ class Game extends Phaser.Scene {
       if (a.type !== 'light') this.fx('impact_ring', hx, hy, { s: 0.35, dur: 300, depth: 4199 });
       this.floatText(m.x, hy - 40, String(dmg), crit ? '#ffd34d' : '#ffffff', crit ? 40 : 30);
       const hpx = m.x - this.cameras.main.scrollX;
-      if (a.swing === 's' || this.hero.atkName === 'dash' || h.state === 'parry') SFX.bash(hpx);
+      if (a.swing === 's' || this.hero.atkName === 'dash' || h.state === 'parry') SFX.bash(hpx, !!(a.special || h.state === 'parry'));   // ✏️ 2026-11-29 큰 기술만 쇳소리
       if (a.type === 'launch' && !big) SFX.launch(hpx);
       SFX.hit(a.type !== 'light', hpx, a.swing === 's' || this.hero.atkName === 'dash' ? 'blunt' : 'blade');
     }
@@ -1873,7 +1873,7 @@ class Game extends Phaser.Scene {
     } else if (sp === 'shieldbash') {   // 🆕 2026-11-24 하르반 회피 반격: 방패 충격파
       this.fx('guard_flash', h.x + f * 110, h.y - 100, { s: 0.5, dur: 320, depth: h.y + 1002 });
       this.fx('impact_ring', h.x + f * 130, h.y, { s: 0.55, dur: 380, depth: h.y - 1, flat: true, tint: 0xffe0a0 });
-      SFX.bash(h.px);
+      SFX.bash(h.px, true);
     } else if (sp === 'judgment') {   // 🆕 오델리아 회피 반격: 앞쪽 가까운 적 위로 빛기둥 → 띄우기 + 체력 4% 회복
       let x = h.x + f * 200;
       for (const m of this.monsters) if (!m.dead && (m.x - h.x) * f > 40 && (m.x - h.x) * f < 420 && Math.abs(m.y - h.y) < 70) { x = m.x; break; }
