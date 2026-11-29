@@ -1586,6 +1586,12 @@ class Credits extends Phaser.Scene {
     UI.text(this, W / 2, 300, p2 ? tf('{0} Lv.{1} · 흑월 씨앗 {2}/6 · 2부 엔딩 {3}/3', DB.heroes[s.hero].name, s.lv, Object.keys(s.seeds || {}).length, seen2) : tf('{0} Lv.{1} · 월석 {2}/6 · 본 엔딩 {3}/4', DB.heroes[s.hero].name, s.lv, Object.keys(s.moons).length, seen), 26, '#f4e4c0').setOrigin(0.5);
     UI.text(this, W / 2, 380, tf('{0} — 끝까지 함께해 주셔서 고마워요\n다른 선택, 다른 길, 다른 직업으로 또 다른 결말을 찾아보세요', gameTitle(I18N.titleLang()).main), 22, '#c8b8a0', { align: 'center' }).setOrigin(0.5);
     if (this.e === 'end_dark' && s.ch < 7) UI.text(this, W / 2, 462, '다른 결말을 보면 2부 「부서진 하늘」이 열려요 — 6장 보스를 다시 깨 보세요', 22, '#c8b8ff', { bold: true }).setOrigin(0.5);   // 🆕
+    // ✏️ 2026-11-29 1부 엔딩(봉인·희생·진)으로 2부가 열렸으면 크레딧에서 바로 7장으로 (예전: 「타이틀로」만 있어 게임이 끝난 줄 알았다)
+    if (!p2 && this.e !== 'end_dark' && s.ch >= 7) {
+      UI.text(this, W / 2, 462, '2부 「부서진 하늘」이 열렸어요', 26, '#c8d8ff', { bold: true, st: 5 }).setOrigin(0.5);
+      UI.button(this, W / 2 + 170, 545, '2부 · 부서진 하늘', () => this.scene.start('map'), { w: 320, h: 70, size: 26, col: 0x3a4a8a });
+      UI.button(this, W / 2 - 170, 545, '타이틀로', () => this.scene.start('title'), { w: 240, h: 60, size: 24, col: 0x3a2a1a });
+    } else
     UI.button(this, W / 2, 540, '타이틀로', () => this.scene.start('title'), { w: 280, h: 64, size: 26 });
     if (this.e.startsWith('p2_')) {
       // 2부 회차: 12장을 다시 열고, 11장 보스를 다시 깨면 두 번째 제안을 다시 고른다
