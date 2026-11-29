@@ -88,7 +88,8 @@ const Assets = {
       if (d && d.summon) g.add(this.rigGroup(d.summon));
       if (id === 'toothcrusher') g.add('toothcrusher');
     }
-    return [...this.heroKeys(s), ...this.battleIcons(s), ...this.groups([...g]), th.far, th.ground, 'bg/far', 'bg/ground'];
+    return [...this.heroKeys(s), ...this.battleIcons(s), ...this.groups([...g]), th.far, th.ground, 'bg/far', 'bg/ground',
+      ...(typeof Atmos !== 'undefined' ? Atmos.keys(def.theme) : [])];   // 🆕 2026-11-29 2.5D 분위기 그림 (켜진 테마만)
   },
   // 대화 장면에 나오는 그림
   forTalk(key, s) {

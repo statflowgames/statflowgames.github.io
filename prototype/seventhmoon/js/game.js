@@ -251,6 +251,7 @@ class Game extends Phaser.Scene {
       this.addProp(sx, FLOOR_TOP + 4, 'crate', false, true);
     }
     if (typeof HiddenRoute !== 'undefined') HiddenRoute.place(this);   // 🆕 2026-11-24 숨은 길 입구
+    if (typeof Atmos !== 'undefined') Atmos.start(this);   // 🆕 2026-11-29 2.5D 분위기 (js/atmos.js, 켜진 테마만)
   }
   // 🆕 숨은 보물을 찾았다
   secretFound(p) {
