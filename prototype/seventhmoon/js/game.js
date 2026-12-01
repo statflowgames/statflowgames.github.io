@@ -208,7 +208,9 @@ class Game extends Phaser.Scene {
     gscroll(); this.events.on('prerender', gscroll);
     this.events.once('shutdown', () => this.events.off('prerender', gscroll));
     if (this.theme.standin) gt.setTint(tint);
-    const edge = this.add.graphics().setDepth(11);
+    // ✏️ 2026-12-01 깊이 층(js/depth.js)이 켜진 테마는 지평선 어두운 띠를 빼고 지평선 띠 그림으로 덮는다 (어두운 띠가 경계선을 더 도드라지게 했다)
+    const depthOn = typeof Depth !== 'undefined' && Depth.on(this.def.theme);
+    const edge = this.add.graphics().setDepth(11).setVisible(!depthOn);
     edge.fillGradientStyle(0x1a1a10, 0x1a1a10, 0x1a1a10, 0x1a1a10, 0.5, 0.5, 0, 0).fillRect(0, 448, STAGE_W, 34);
     let x = 120;
     if (grp === 'props') {
@@ -251,6 +253,7 @@ class Game extends Phaser.Scene {
       this.addProp(sx, FLOOR_TOP + 4, 'crate', false, true);
     }
     if (typeof HiddenRoute !== 'undefined') HiddenRoute.place(this);   // 🆕 2026-11-24 숨은 길 입구
+    if (depthOn) Depth.start(this);   // 🆕 2026-12-01 배경 깊이 층 (중간 띠·지평선 띠·바닥 장식·위쪽 가림, js/depth.js)
     if (typeof Atmos !== 'undefined') Atmos.start(this);   // 🆕 2026-11-29 2.5D 분위기 (js/atmos.js, 켜진 테마만)
   }
   // 🆕 숨은 보물을 찾았다
@@ -2035,17 +2038,22 @@ class Game extends Phaser.Scene {
   awakenFire(h) {
     const k = this.cls.awaken;
     if (h === this.hero) { this.buffs.awk = AWAKEN_BUFF.ms; h.awk = 0; GearFx.onAwaken(this, h); }
-    if (k === 'shieldWall') return this.shieldWall(h);
+    // 🆕 2026-12-01 각성기 연출 보강 (js/awaken-fx.js): 무대 암전·빛 폭발·직업별 장식. 피해·판정은 그대로. ?oldawk 면 예전
+    const AF = typeof AwakenFx !== 'undefined' && AwakenFx.on() ? AwakenFx : null;
+    if (AF) AF.start(this, h, k);
+    if (k === 'shieldWall') return this.shieldWall(h, AF);
     const f = h.face;
     const color = HERO_SIGNATURE[h.key].color;
-    this.cameras.main.flash(160, (color >> 16) & 255, (color >> 8) & 255, color & 255);
+    if (AF) AF.flash(this, 0.35, 220, color); else this.cameras.main.flash(160, (color >> 16) & 255, (color >> 8) & 255, color & 255);
     if (k === 'meteors') {
       SFX.awakenImpact(h.key,h.px);
       [['fire', 'fire_burst', 0xff7040], ['ice', 'ice_shards', 0x80c8ff], ['bolt', 'lightning_bolt', 0xffff70]].forEach(([el, fk, tint], i) => this.scheduleAbility(i * 280, () => {
         const x = h.x + f * (200 + i * 240), y = h.y;
         const mt = this.add.image(x - f * 200, y - 600, this.textures.exists('fx/meteor') ? 'fx/meteor' : 'orb').setScale(0.5).setTint(tint).setDepth(4100).setFlipX(f < 0);
+        if (AF) AF.meteorTrail(this, mt, tint);
         this.tweens.add({ targets: mt, x, y: y - 60, duration: 300, ease: 'Cubic.in', onComplete: () => {
           mt.destroy(); this.fx(fk, x, y - 80, { s: 0.7, dur: 600, depth: y + 1002 }); this.fx('impact_ring', x, y, { s: 0.7, dur: 500, depth: y - 1, flat: true, tint });
+          if (AF) { if (i === 2) AF.finale(this, x, y, tint); else AF.hit(this, x, y, tint, 1.3); }
           this.cameras.main.shake(260, 0.014); SFX.awakenImpact(h.key,x-this.cameras.main.scrollX,el);
           this.heroArea(x, y, 170, 80, 90, { elem: el, kb: 600, type: 'knock', poise: 35 });
         } });
@@ -2057,7 +2065,7 @@ class Game extends Phaser.Scene {
       this.fx('holy_pillar', h.x, h.y - 120, { s: 0.8, dur: 900, depth: h.y + 1002 });
       for (const m of this.monsters) if (!m.dead && m.def.undead && !m.def.boss) { m.invuln = 0; m.takeHit(h, { dmg: 9999, kb: 400, type: 'knock', otg: true }, 9999); }
       this.auras.push({ t: 5000, k: 0, tick: 500, strike: 0, heal: 0.01 });
-      for (let i = 0; i < 6; i++) this.scheduleAbility(i * 700, () => { if(i)SFX.awakenImpact(h.key,h.px,'pulse');this.fx('holy_ring', h.x, h.y, { s: 0.9, dur: 600, depth: h.y - 1, flat: true }); this.heroArea(h.x, h.y, 240, 90, 22, { elem: 'holy', kb: 200 }); });
+      for (let i = 0; i < 6; i++) this.scheduleAbility(i * 700, () => { if(i)SFX.awakenImpact(h.key,h.px,'pulse');this.fx('holy_ring', h.x, h.y, { s: 0.9, dur: 600, depth: h.y - 1, flat: true }); if (AF) AF.holyPulse(this, h, i); this.heroArea(h.x, h.y, 240, 90, 22, { elem: 'holy', kb: 200 }); });
     } else if (k === 'moonDance') {
       SFX.awakenImpact(h.key,h.px);
       const targets = this.monsters.filter(m => !m.dead && m.state !== 'enter' && Math.abs(m.x - h.x) < W).slice(0, 8);
@@ -2068,9 +2076,11 @@ class Game extends Phaser.Scene {
       targets.forEach((m, i) => this.scheduleAbility(i * 140, () => {
         if (m.dead || h.state !== 'awaken' || h.awakenSequence !== sequence) return;
         this.fx('shadow_smoke', h.x, h.y - 90, { s: 0.3, dur: 300, depth: h.y + 1002 });
+        const from = { x: h.x, y: h.y };
         h.x = m.x - m.face * 80; h.y = m.y; h.face = Math.sign(m.x - h.x) || 1;
         h.replay('signature_rogue_cut' + i % 2, 20);
         this.fx('slash_arc', m.x, m.y - m.height * 0.5, { s: 0.5, dur: 280, depth: m.y + 1003, tint: 0xd8d8ff, rot: Phaser.Math.Between(-40, 40) });
+        if (AF) AF.rogueCut(this, m.x, m.y, m.height, from);
         this.heroArea(m.x, m.y, 60, 40, 60, { kb: 200, type: 'knock', back: 1.5 });
         SFX.swing(true, h.px, 'blade');
         SFX.awakenImpact(h.key,h.px,'blink');
@@ -2079,6 +2089,7 @@ class Game extends Phaser.Scene {
         if (h.state !== 'awaken' || h.awakenSequence !== sequence) return;
         h.x = Phaser.Math.Clamp(home.x, this.bounds.l + 40, this.bounds.r - 40); h.y = home.y;
         h.replay('signature_rogue_recover', 30);
+        if (AF) AF.rogueFinale(this, h, targets.filter(m => !m.dead));
       });
     } else if (k === 'arrowRain') {
       SFX.awakenImpact(h.key,h.px);
@@ -2093,19 +2104,24 @@ class Game extends Phaser.Scene {
         const x = tg ? tg.x + Phaser.Math.Between(-25, 25) : cx0 + 120 + Math.random() * (W - 240), y = tg ? tg.y : Phaser.Math.Between(FLOOR_TOP + 10, FLOOR_BOT - 10);
         SFX.awakenImpact(h.key,x-this.cameras.main.scrollX,'arrow');
         const ar = this.add.image(x, y - 500, 'fx/arrow_trail').setAngle(90).setScale(0.35).setDepth(4000).setTint(0xd8e8ff).setBlendMode(Phaser.BlendModes.ADD);
-        this.tweens.add({ targets: ar, y: y - 40, duration: 180, onComplete: () => { ar.destroy(); this.heroArea(x, y, 90, 50, 28, { kb: 140, type: 'light' }); this.fx('dust_land', x, y, { s: 0.3, dur: 300, depth: y + 2 }); } });
+        this.tweens.add({ targets: ar, y: y - 40, duration: 180, onComplete: () => { ar.destroy(); this.heroArea(x, y, 90, 50, 28, { kb: 140, type: 'light' }); this.fx('dust_land', x, y, { s: 0.3, dur: 300, depth: y + 2 }); if (AF) AF.hit(this, x, y, i === 15 ? 0xffffff : 0x90e8c0, i === 15 ? 1.1 : 0.5); } });
       });
     } else if (k === 'blackMoon') {
-      const dark = this.add.rectangle(0, 0, W, H, 0x100018, 0.0).setOrigin(0).setScrollFactor(0).setDepth(3900);
-      this.tweens.add({ targets: dark, alpha: 0.7, duration: 300, yoyo: true, hold: 500, onComplete: () => dark.destroy() });
+      // (예전 암전: 사각형 색 진하기가 0이라 실제로는 안 보였다. 새 연출은 AwakenFx가 무대만 어둡게 한다)
+      if (!AF) {
+        const dark = this.add.rectangle(0, 0, W, H, 0x100018, 0.0).setOrigin(0).setScrollFactor(0).setDepth(3900);
+        this.tweens.add({ targets: dark, alpha: 0.7, duration: 300, yoyo: true, hold: 500, onComplete: () => dark.destroy() });
+      }
       this.scheduleAbility(550, () => {
         SFX.awakenImpact(h.key,h.px);
         this.cameras.main.shake(500, 0.02);
         const once = new Set();   // ✏️ 2026-11-22 붙어 있는 적이 여러 번 맞던 문제
         for (const m of this.monsters) if (!m.dead && Math.abs(m.x - h.x) < W) {
           this.fx('void_crack', m.x, m.y - m.height * 0.5, { s: 0.6, dur: 600, depth: m.y + 1003 });
+          if (AF) AF.hit(this, m.x, m.y, 0xb070ff, 1);
           this.heroArea(m.x, m.y, 40, 30, 120, { kb: 500, type: 'knock', poise: 50, hitSet: once });
         }
+        if (AF) AF.flash(this, 0.3, 200, 0x9a60ff);
       });
     }
   }
@@ -2137,15 +2153,16 @@ class Game extends Phaser.Scene {
     this.slowmo = 380;
     this.time.delayedCall(560, () => this.tweens.add({ targets: c, alpha: 0, duration: 160, onComplete: () => c.destroy() }));
   }
-  shieldWall(h) {
+  shieldWall(h, AF) {
     SFX.awakenImpact(h.key,h.px);
-    this.cameras.main.flash(160, 255, 220, 120);
+    if (AF) AF.flash(this, 0.35, 220, 0xffdc78); else this.cameras.main.flash(160, 255, 220, 120);
     this.cameras.main.shake(380, 0.014);
     const wx = h.x + h.face * 190;
     const wall = this.add.image(wx, h.y + 10, 'fx/shield_wall').setOrigin(0.5, 0.92).setScale(0.1).setDepth(1000 + h.y + 5).setFlipX(h.face < 0);
     this.tweens.add({ targets: wall, scale: 0.5, duration: 200, ease: 'Back.out' });
     this.tweens.add({ targets: wall, x: wx + h.face * 520, duration: 700, delay: 200, ease: 'Cubic.in' });
     this.tweens.add({ targets: wall, alpha: 0, delay: 650, duration: 300, onComplete: () => wall.destroy() });
+    if (AF) AF.wall(this, h, wall, wx);
     this.fx('impact_ring', wx, h.y, { s: 0.8, dur: 500, depth: h.y - 1, flat: true });
     const a = { dmg: 70, kb: 700, type: 'knock', stop: 120, otg: true };
     for (const m of this.monsters) {
@@ -2159,6 +2176,7 @@ class Game extends Phaser.Scene {
           if (m.takeHit(h, { ...a, otg: true }, dmg)) {
             this.floatText(m.x, m.y - m.height, String(dmg), '#ffd34d', 42); this.addCombo();
             this.fx('hit_spark', m.x, m.y - m.height * 0.5, { s: 0.45, dur: 260, depth: 4200 });
+            if (AF) AF.hit(this, m.x, m.y, 0xffc860, 0.8);
             if (m.kind === 'barkhaul') m.poise -= 40;
           }
         });

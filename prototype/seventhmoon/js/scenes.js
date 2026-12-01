@@ -65,9 +65,10 @@ class Title extends Phaser.Scene {
     world.add(glow); L.push({ o: glow, f: 0.2, x0: gx });
     this.tweens.add({ targets: glow, alpha: 0.95, scale: S * 0.81, duration: 2600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     // 여섯 달이 차례로 반짝 (적·황·백·청·은·녹)
+    const fx = typeof TitleFx !== 'undefined' && TitleFx.on(), moons = [];   // 🆕 2026-12-01 표지 연출 보강 (js/title-fx.js, ?oldtitle2면 예전)
     [[349, 169, 0xff6a4a], [478, 109, 0xffd84a], [632, 70, 0xfff6e0], [808, 71, 0x6ab8ff], [960, 109, 0xd8e0ff], [1091, 166, 0x7ae07a]].forEach(([x, y, col], i) => {
       const c = this.add.circle(X(x) - W / 2, Y(y) - H / 2, 58 * S, col, 1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-      world.add(c); L.push({ o: c, f: 0.2, x0: c.x });
+      world.add(c); L.push({ o: c, f: 0.2, x0: c.x }); moons.push(c);
       this.tweens.add({ targets: c, alpha: 0.4, scale: 1.15, duration: 700, yoyo: true, delay: 1800 + i * 420, repeat: -1, repeatDelay: 3600, ease: 'Sine.inOut' });
     });
     // 구름 (좌우로 흐름)
@@ -84,8 +85,9 @@ class Title extends Phaser.Scene {
     }
     layer('title/front', 1);
     // 주인공 6인: 왼쪽 절벽 위
+    let h = null;
     if (this.textures.exists('title/heroes')) {
-      const h = this.add.image(255 - W / 2, 606 - H / 2, 'title/heroes').setOrigin(0.5, 1);
+      h = this.add.image(255 - W / 2, 606 - H / 2, 'title/heroes').setOrigin(0.5, 1);
       h.setScale(390 / h.height); world.add(h); L.push({ o: h, f: 1.1, x0: h.x });
     }
     // 반딧불
@@ -97,17 +99,22 @@ class Title extends Phaser.Scene {
     }
     this.layers = L;
     // 처음 켤 때: 어둠이 걷히며 천천히 다가온다
-    world.setScale(1.07);
-    this.tweens.add({ targets: world, scale: 1, duration: 2200, ease: 'Sine.out' });
     const fade = this.add.rectangle(0, 0, W, H, 0x05030a, 1).setOrigin(0).setDepth(50);
-    this.tweens.add({ targets: fade, alpha: 0, duration: 1100, ease: 'Sine.out', onComplete: () => fade.destroy() });
+    if (!fx) {
+      world.setScale(1.07);
+      this.tweens.add({ targets: world, scale: 1, duration: 2200, ease: 'Sine.out' });
+      this.tweens.add({ targets: fade, alpha: 0, duration: 1100, ease: 'Sine.out', onComplete: () => fade.destroy() });
+    }
     // 로고: 흑월 위
     const GT = gameTitle(I18N.titleLang());
+    let lg = null, ls = 1;
     if (this.textures.exists(GT.logo)) {
-      const lg = this.add.image(W / 2 + 50, 240, GT.logo).setDepth(10).setAlpha(0);
-      const ls = Math.min(500 / lg.width, 250 / lg.height); lg.setScale(ls * 0.92);
-      this.tweens.add({ targets: lg, alpha: 1, scale: ls, duration: 900, delay: 700, ease: 'Back.out' });
-      this.tweens.add({ targets: lg, scale: ls * 1.02, duration: 2600, yoyo: true, repeat: -1, delay: 1700, ease: 'Sine.inOut' });
+      lg = this.add.image(W / 2 + 50, 240, GT.logo).setDepth(10).setAlpha(0);
+      ls = Math.min(500 / lg.width, 250 / lg.height); lg.setScale(ls * 0.92);
+      if (!fx) {
+        this.tweens.add({ targets: lg, alpha: 1, scale: ls, duration: 900, delay: 700, ease: 'Back.out' });
+        this.tweens.add({ targets: lg, scale: ls * 1.02, duration: 2600, yoyo: true, repeat: -1, delay: 1700, ease: 'Sine.inOut' });
+      }
       try { if (lg.preFX) lg.preFX.addShine(0.45, 0.22, 3.2); } catch (e) { /* 캔버스 렌더러 */ }
     } else {
       UI.text(this, W / 2, 230, GT.main, 110, '#ffe7a8', { serif: true, stroke: '#3a1606', st: 14 }).setOrigin(0.5).setDepth(10);
@@ -129,7 +136,8 @@ class Title extends Phaser.Scene {
     y += 66;
     menu.add(UI.button(this, mx - 68, y, '조작법', () => this.help(), { w: 128, h: 46, size: 19, col: 0x3a2a1a }));
     menu.add(UI.button(this, mx + 68, y, '설정', () => openSettings(this), { w: 128, h: 46, size: 19, col: 0x2a3a5a }));
-    this.tweens.add({ targets: menu, alpha: 1, duration: 600, delay: 1200 });
+    if (fx) TitleFx.enhance(this, { world, L, S, glow, moons, heroes: h, logo: lg, logoScale: ls, menu, fade });
+    else this.tweens.add({ targets: menu, alpha: 1, duration: 600, delay: 1200 });
     SFX.music('bgm_title');
     this.input.keyboard.once('keydown-ENTER', () => (has ? this.cont() : this.newGame(false)));
   }
@@ -223,7 +231,13 @@ class Title extends Phaser.Scene {
     this.t += dt;
     if (this.rig) this.rig.apply(CLIPS.idle.at(this.t));
     // 🆕 2026-11-26 겹 흔들림 (앞일수록 크게) · 구름·안개 흐름
-    if (this.layers) { const sw = Math.sin(this.t / 4200) * 12, sv = Math.sin(this.t / 5600) * 3; for (const l of this.layers) { l.o.x = l.x0 + sw * l.f; l.o.y = (l.y0 ?? (l.y0 = l.o.y)) + sv * l.f; } }
+    // ✏️ 2026-12-01 + 마우스·기울기 시차 (TitleFx.par, 앞 겹일수록 크게)
+    if (this.layers) {
+      if (typeof TitleFx !== 'undefined') TitleFx.update(this, dt);
+      const P = typeof TitleFx !== 'undefined' && TitleFx.sc === this ? TitleFx.par : null;
+      const sw = Math.sin(this.t / 4200) * 12 + (P ? -P.x * 26 : 0), sv = Math.sin(this.t / 5600) * 3 + (P ? -P.y * 10 : 0);
+      for (const l of this.layers) { l.o.x = l.x0 + sw * l.f; l.o.y = (l.y0 ?? (l.y0 = l.o.y)) + sv * l.f; }
+    }
     if (this.clouds) this.clouds.tilePositionX += dt * 0.012;
     if (this.fog) this.fog.tilePositionX -= dt * 0.02;
   }
