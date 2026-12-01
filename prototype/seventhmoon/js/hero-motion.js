@@ -174,7 +174,7 @@ function heroMotionPose(actor, p) {
   }
   if (actor.key === 'paladin') {
     const action = actor.anim.startsWith('paladin_') ? actor.anim.slice(8) : actor.anim === heroMotionClip(actor, 'brake') ? 'harvan_brake' : actor.anim;
-    return harvanShieldPose(p, action, actor.animT, actor.shieldRecoveryT);
+    return harvanShieldPose(p, action, actor.animT, actor.shieldRecoveryT, 'paladin');
   }
   if (actor.key === 'ranger') {
     const name = actor.anim.replace('flow_ranger_', ''), attack = classOf('ranger').atk[name];

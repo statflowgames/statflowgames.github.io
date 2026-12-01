@@ -263,7 +263,7 @@ Object.assign(CLIPS, {
   m_idle: { loop: true, dur: 1000, at(t) { return CLIPS.idle.at(t * 1.6, P.standMon); } },
   m_walk: { loop: true, dur: 640, amp: 26, at(t) { return CLIPS.walk.at(t, P.standMon, 26); } },
   b_walk: { loop: true, dur: 900, amp: 15, at(t) { const p = CLIPS.walk.at(t * 640 / 900, P.standMon, 15); p.sq = -Math.abs(Math.cos(t / 900 * Math.PI * 2)) * 0.03; return p; } },
-  m_run: { loop: true, dur: 520, amp: 32, at(t) { return CLIPS.run.at(t, P.standMon, 32); } },
+  m_run: { loop: true, dur: 520, amp: 32, at(t) { return (CLIPS.run_base || CLIPS.run).at(t, P.standMon, 32); } },   // ✏️ 2026-12-01 주인공 달리기가 바뀌어도(js/run-motion.js) 몬스터는 예전 달리기
   m_windup: keyClip([[0, P.standMon], [200, M({ torso: -16, uab: 50, fab: -90, hb: 50, rr: -6, rx: -10, head: -6 }), 'out'], [400, M({ torso: -18, uab: 56, fab: -95, hb: 55, rr: -7, thb: -4, shb: 24, sq: -0.06 })]]),
   m_stab: keyClip([[0, M({ torso: -18, uab: 56, fab: -95, hb: 55, rr: -7, rx: -12 })], [70, M({ torso: 26, uab: -95, fab: -5, hb: 95, rr: 4, thf: -36, shf: 36, thb: 24, sq: 0.06 }), 'back'], [360, M({ torso: 18, uab: -80, fab: -10, hb: 90, rr: 8, rx: 20 }), 'out']]),
   m_throwup: keyClip([[0, P.standMon], [300, M({ torso: -20, uab: -150, fab: -70, hb: -130, rr: -8, rx: -8, head: -10 }), 'out'], [500, M({ torso: -22, uab: -155, fab: -75, hb: -130, rr: -9, rx: -10 })]]),

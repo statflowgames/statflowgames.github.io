@@ -20,13 +20,22 @@ const HARVAN_STAND = { ...P.stand, uaf: 18, faf: -110, hf: 0 };
 const harvanPose = d => ({ ...HARVAN_STAND, ...d });
 const HARVAN_RELAXED_ANIMS = new Set(['idle', 'walk', 'run', 'harvan_brake']);
 const HARVAN_SHIELD_RECOVERY = { hold: 600, lower: 800 };
-function harvanShieldPose(p, anim, t, recoveryT) {
+function harvanShieldPose(p, anim, t, recoveryT, key = 'warrior') {
   if (!HARVAN_RELAXED_ANIMS.has(anim)) return p;
-  const running = anim === 'run', walking = anim === 'walk', cycle = running ? 540 : walking ? 680 : 1600;
+  const running = anim === 'run', walking = anim === 'walk';
+  // ✏️ 2026-12-01 박자는 그 직업 걸음·달리기 클립 길이로 (예전: 오델리아도 하르반 540·680ms로 흔들어 걸음과 점점 어긋났다)
+  const clip = (running || walking) && CLIPS[(key === 'warrior' ? '' : key + '_') + anim];
+  const cycle = clip ? clip.dur : running ? 540 : walking ? 680 : 1600;
   const phase = t / cycle * Math.PI * 2;
   // 평상시에는 허리 옆으로 내려 든다. 공격·가드는 이 보정 없이 준비 자세로 바로 연결한다.
   const relaxed = { ...p, uaf: (running ? -4 : 8) + Math.sin(phase) * (running ? 4 : walking ? 5 : 1.2),
     faf: (running ? -38 : -28) + Math.cos(phase) * (running || walking ? 3 : 1.2), hf: -8 };
+  // 🆕 2026-12-01 달릴 때 방패 팔도 다리와 반대 박자로 (js/run-motion.js RUN_ARM, ?oldrun이면 예전)
+  const arm = running && typeof RUN_ARM !== 'undefined' && !RUN_OLD && RUN_ARM[key];
+  if (arm) {
+    const s = Math.sin(phase);
+    relaxed.uaf += s * arm.front; relaxed.faf -= s * arm.frontElbow; relaxed.hf -= s * (arm.front - arm.frontElbow) * .7;
+  }
   if (recoveryT === undefined) return relaxed;
   const release = ease.io(Math.max(0, Math.min(1, (recoveryT - HARVAN_SHIELD_RECOVERY.hold) / HARVAN_SHIELD_RECOVERY.lower)));
   // 공격 뒤 잠깐 대비한 채 유지하고, 팔꿈치를 천천히 풀어 허리 옆으로 내린다.
