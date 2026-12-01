@@ -16,10 +16,32 @@ function resize() {
   V.W = cw / V.S; V.H = chh / V.S;
   tiles.clear(); sceneCache.clear(); titleCache = null;
 }
-// 엽서 그림은 한 가지 크기로 그려 두고 작은 칸에는 줄여서 쓴다 (배·등불 비율이 그대로)
+// 손그림 (GPT 그림, tools/build_art.py 가 assets/ 에 만든다). 못 읽으면 코드 그림을 쓴다
+const ART = {};
+function loadArt(key, done) {
+  const im = new Image();
+  im.onload = () => { ART[key] = im; if (done) done(); };
+  im.src = 'assets/' + key + '.jpg';
+}
+loadArt('title_tall', () => { titleCache = null; });
+loadArt('title_wide', () => { titleCache = null; });
+for (const c of ['han', 'kyoto', 'ganges']) loadArt('card_' + c);
+
+// 엽서: 손그림이 있으면 그것, 없으면 코드 그림 (한 가지 크기로 그려 두고 작은 칸에는 줄여서 쓴다)
 function scene(id) {
+  if (ART['card_' + id]) return ART['card_' + id];
   if (!sceneCache.has(id)) sceneCache.set(id, paintScene(id, 320, Math.round(320 * 0.66)));
   return sceneCache.get(id);
+}
+// 첫 화면 손그림을 화면에 꽉 차게 (넘치는 쪽은 가운데 기준으로 잘라 낸다)
+let titleIsArt = false;
+function titleArt() {
+  const im = V.W / V.H < 1 ? (ART.title_tall || ART.title_wide) : (ART.title_wide || ART.title_tall);
+  if (!im) return null;
+  const { cv, g } = makeCanvas(V.W, V.H);
+  const sc = Math.max(V.W / im.width, V.H / im.height), w = im.width * sc, h = im.height * sc;
+  g.drawImage(im, (V.W - w) / 2, (V.H - h) * 0.6, w, h);
+  return cv;
 }
 function go(fn) { if (fade.cb) return; fade.dir = 1; fade.cb = fn; }
 
@@ -228,7 +250,7 @@ function draw() {
 
 function drawTitle() {
   const W = V.W, H = V.H;
-  if (!titleCache) titleCache = paintTitle();
+  if (!titleCache) { const a = titleArt(); titleIsArt = !!a; titleCache = a || paintTitle(); }
   dev(); ctx.drawImage(titleCache, 0, 0); logical();
   if (!titleBits) {
     const R = rng(5); titleBits = { sh: [], flies: [] };
@@ -237,13 +259,15 @@ function drawTitle() {
   }
   ctx.strokeStyle = '#fff4e4'; ctx.lineCap = 'round';
   for (const m of titleBits.sh) {
-    const y = H * 0.56 + m.q * H * 0.44, x = TRiver.c(y) + m.u * TRiver.hw(y) * 0.85, l = m.l * (0.3 + m.q * 1.4);
-    const a = 0.12 + 0.2 * Math.sin(T * 1.2 + m.ph);
+    // 손그림일 때는 해가 비친 물길(가운데) 위에서만 살짝 반짝인다
+    const y = titleIsArt ? H * 0.64 + m.q * H * 0.36 : H * 0.56 + m.q * H * 0.44;
+    const x = titleIsArt ? W / 2 + m.u * (W * 0.04 + m.q * W * 0.22) : TRiver.c(y) + m.u * TRiver.hw(y) * 0.85;
+    const l = m.l * (0.3 + m.q * 1.4), a = (titleIsArt ? 0.6 : 1) * (0.12 + 0.2 * Math.sin(T * 1.2 + m.ph));
     if (a < 0.03) continue;
     ctx.globalAlpha = a; ctx.lineWidth = 0.8 + m.q; line(ctx, x - l / 2, y, x + l / 2, y);
   }
   ctx.globalAlpha = 1;
-  const by = H * 0.8, bx = TRiver.c(by) + Math.sin(T * 0.4) * 6;
+  const by = H * 0.8, bx = (titleIsArt ? W / 2 : TRiver.c(by)) + Math.sin(T * 0.4) * 6;
   for (let j = 0; j < 2; j++) {
     const q = ((T * 0.35 + j * 0.5) % 1);
     ctx.strokeStyle = 'rgba(255,248,235,' + (0.4 * (1 - q)) + ')'; ctx.lineWidth = 1.2;
