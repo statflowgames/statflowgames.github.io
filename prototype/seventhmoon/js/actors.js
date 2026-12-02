@@ -300,21 +300,27 @@ const HERO_ATK = {
 // 🆕 2026-11-24 회피 반격: 구르는 중(0.08초 뒤부터) 공격을 누르면 구르기가 끝날 때 나간다. 쿨다운 1.2초 (그 사이엔 평범한 1타)
 const EVADE_CD = 1200;
 
+// 🆕 2026-12-02 주인공의 공격 표·쥐는 법·기본 자세·동작 보정을 붙인다 (Hero와 조작법 시연 캐릭터가 같이 쓴다 — 예전엔 시연만 예전 동작이었다)
+function setupHeroMotion(actor, key) {
+  actor.key = key;
+  actor.cls = classOf(key);
+  actor.atkSet = actor.cls.atk;
+  if (key === 'warrior') {
+    harvanGripRig(actor.rig);
+    actor.atkSet = { ...actor.atkSet };
+    for (const k in HARVAN_ATTACK_CLIPS) actor.atkSet[k] = { ...actor.atkSet[k], clip: HARVAN_ATTACK_CLIPS[k] };
+    if (actor.atkSet.evade && !HARVAN_ATTACK_CLIPS.evade && HARVAN_ATTACK_CLIPS.a3) actor.atkSet.evade = { ...actor.atkSet.evade, clip: HARVAN_ATTACK_CLIPS.a3 };   // 🆕 회피 반격 = 방패 치기 동작
+  }
+  actor.baseStand = key === 'warrior' ? HARVAN_STAND : STANCE[key] || P.stand; actor.rig.measure(actor.baseStand);
+  if (key !== 'warrior' && typeof configureHeroMotion === 'function') configureHeroMotion(actor);
+  // 시연 캐릭터(Hero가 아닌 Actor)에도 동작 이름 바꾸기를 붙인다 (Actor.play가 쓴다)
+  if (typeof actor.motionClip !== 'function') actor.motionClip = phase => actor.motionPolish ? 'harvan_' + phase : heroMotionClip(actor, phase);
+}
 class Hero extends Actor {
   constructor(scene, x, y) {
     const key = (scene.save && scene.save.hero) || 'warrior';
     super(scene, key, x, y, { hero: true });
-    this.key = key;
-    this.cls = classOf(key);
-    this.atkSet = this.cls.atk;
-    if (key === 'warrior') {
-      harvanGripRig(this.rig);
-      this.atkSet = { ...this.atkSet };
-      for (const k in HARVAN_ATTACK_CLIPS) this.atkSet[k] = { ...this.atkSet[k], clip: HARVAN_ATTACK_CLIPS[k] };
-      if (this.atkSet.evade && !HARVAN_ATTACK_CLIPS.evade && HARVAN_ATTACK_CLIPS.a3) this.atkSet.evade = { ...this.atkSet.evade, clip: HARVAN_ATTACK_CLIPS.a3 };   // 🆕 회피 반격 = 방패 치기 동작
-    }
-    this.baseStand = key === 'warrior' ? HARVAN_STAND : STANCE[key] || P.stand; this.rig.measure(this.baseStand);
-    if (key !== 'warrior' && typeof configureHeroMotion === 'function') configureHeroMotion(this);
+    setupHeroMotion(this, key);   // ✏️ 2026-12-02 조작법 시연(movelist.js)도 같은 함수를 쓴다
     this.mv = HERO_MOVE[key] || HERO_MOVE.warrior; this.idleT = 0; this.habitT = 4000 + Math.random() * 3000;
     this.st8 = scene.stats || { hp: 360, parryWin: 0, staRegen: 0, spd: 0 };
     this.maxHp = this.st8.hp; this.hp = this.maxHp;

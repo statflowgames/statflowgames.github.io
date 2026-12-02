@@ -21,6 +21,13 @@ const GAME_TITLE = {
   id: { main: 'Blackmoon', sub: 'Penjaga Enam Bulan' },
   vi: { main: 'Blackmoon', sub: 'Hộ Vệ Sáu Mặt Trăng' },
   th: { main: 'Blackmoon', sub: 'ผู้พิทักษ์จันทร์ทั้งหก' },
+  // 🆕 2026-12-02 출시 준비: 빠져 있던 6개 언어 (예전엔 영어 부제로 나왔다). 부제는 게임 안 번역표(lang/*.js)와 같은 말
+  ms: { main: 'Blackmoon', sub: 'Penjaga Enam Bulan' },
+  nl: { main: 'Blackmoon', sub: 'Bewakers van de Zes Manen' },
+  pl: { main: 'Blackmoon', sub: 'Strażnicy Sześciu Księżyców' },
+  sv: { main: 'Blackmoon', sub: 'De sex månarnas väktare' },
+  uk: { main: 'Blackmoon', sub: 'Вартові Шести місяців' },
+  hi: { main: 'Blackmoon', sub: 'छह चाँदों के रक्षक' },
 };
 // 지금은 한국어 화면만 있다. 다국어를 붙이면 lang을 넘긴다.
 function gameTitle(lang = 'ko') {

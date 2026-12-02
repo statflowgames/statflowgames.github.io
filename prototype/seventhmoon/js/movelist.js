@@ -84,22 +84,27 @@ const MoveList = {
     const cap = UI.text(scene, 870, 150, '', 26, '#ffe7a8', { bold: true }).setOrigin(0.5, 0); c.add(cap);
     const capIn = UI.text(scene, 870, 188, '', 20, '#9ae0ff', { bold: true }).setOrigin(0.5, 0); c.add(capIn);
     const capD = UI.text(scene, 870, 508, '', 18, '#d8c8b0', { align: 'center', wrap: 560 }).setOrigin(0.5, 0); c.add(capD);
-    // 시연 캐릭터: 동료와 같은 방식으로 만든다
+    // ✏️ 2026-12-02 시연 캐릭터: 실제 전투 주인공과 같은 방식으로 만든다 (사용자: '조작법 모션과 실제 모션이 다르다')
+    //   예전엔 동료처럼 만들어 직업별 새 공격 동작·하르반 방패 동작·공격 손맛 보정·직업별 가드/구르기가 빠진 예전 동작이 나왔다
     let actor = null;
+    const ownClock = scene.now === undefined;   // 표지·야영지에는 전투 시계(now)가 없다 → 시연 동안 대신 센다 (하르반 칼 자세 계산에 쓴다)
+    if (ownClock) scene.now = 0;
     try {
       actor = new Actor(scene, key, SX, SY, { hero: true });
-      actor.key = key; actor.side = 'ally'; actor.face = 1;
+      actor.side = 'hero'; actor.face = 1; actor.state = 'idle'; actor.st = 0;
+      setupHeroMotion(actor, key);
       if (typeof CuteHeroes !== 'undefined') CuteHeroes.apply(actor);
       actor.rig.c.setScrollFactor(0); actor.shadow.setScrollFactor(0);
       actor.play('idle');
     } catch (e) { console.warn('movelist demo', e); actor = null; }
-    const cls = classOf(key);
+    const atkSet = actor ? actor.atkSet : classOf(key).atk;
+    const rollClip = key === 'warrior' ? 'harvan_roll' : CLIPS['flow_' + key + '_roll'] ? 'flow_' + key + '_roll' : 'w_roll';   // 실제 구르기와 같은 동작
     const list = [
       { id: 'combo', seq: ['a1', 'a2', 'a3', 'a4'] }, { id: 'up', seq: ['up'] }, { id: 'down', seq: ['down'] },
       { id: 'dash', seq: ['dash'], run: true }, { id: 'jump', seq: ['jump'], air: true },
       { id: 'guard', clip: 'w_guard', name: ['가드', '버튼을 누르고 있으면 막는다. 맞는 순간 누르면 저스트 가드(반격 + 각성 게이지)'] },
-      { id: 'roll', clip: 'w_roll', name: ['구르기', '구르는 동안은 맞지 않는다'], run: true },
-      { id: 'evade', seq: ['evade'], pre: 'w_roll' },   // 🆕 회피 반격: 구르기 → 반격
+      { id: 'roll', clip: rollClip, name: ['구르기', '구르는 동안은 맞지 않는다'], run: true },
+      { id: 'evade', seq: ['evade'], pre: rollClip },   // 🆕 회피 반격: 구르기 → 반격
     ];
     const S = { cur: null, t: 0, i: 0, wait: 0, x: SX };
     const btns = [];
@@ -112,10 +117,13 @@ const MoveList = {
     };
     const startStep = () => {
       const m = S.cur; if (!actor || !m) return;
-      if (m.clip) { actor.replay(m.clip, 40); S.dur = m.id === 'guard' ? 900 : 520; return; }
-      if (m.pre && S.i === 0 && !S.preDone) { S.preDone = true; actor.replay(m.pre, 30); S.dur = 300; S.i = -1; return; }   // 🆕 구르기 먼저 보여 주고
+      const idle = st => { actor.state = st; actor.atk = null; actor.atkName = null; actor.st = 0; };
+      if (m.clip) { idle(m.id); actor.replay(m.clip, 40); S.dur = m.id === 'guard' ? 900 : 520; return; }
+      if (m.pre && S.i === 0 && !S.preDone) { S.preDone = true; idle('roll'); actor.replay(m.pre, 30); S.dur = 300; S.i = -1; return; }   // 🆕 구르기 먼저 보여 주고
       if (S.i === 0) S.preDone = false;
-      const a = cls.atk[m.seq[S.i]]; if (!a) { S.dur = 300; return; }
+      const name = m.seq[S.i], a = atkSet[name]; if (!a) { S.dur = 300; return; }
+      // ✏️ 실제 공격처럼 상태·공격 정보를 채워 공격 손맛 보정(젖혔다 몰아 휘두르기, attack-feel.js)이 똑같이 걸리게
+      actor.state = m.air ? 'jatk' : 'atk'; actor.atk = a; actor.atkName = name; actor.st = 0;
       actor.replay(a.clip, 40); S.dur = a.dur || 400;
     };
     list.forEach((m, i) => {
@@ -141,6 +149,8 @@ const MoveList = {
     const tick = (time, dt) => {
       if (!actor) return;
       dt = Math.min(dt || 16, 40);
+      actor.st = (actor.st || 0) + dt;
+      if (ownClock) scene.now += dt;
       const m = S.cur;
       if (m) {
         S.t += dt;
@@ -151,7 +161,7 @@ const MoveList = {
           if (S.t >= S.dur) {
             S.t = 0; S.i++;
             if (m.seq && S.i < m.seq.length) startStep();
-            else { S.wait = 650; actor.z = 0; actor.play('idle', 120); }
+            else { S.wait = 650; actor.z = 0; actor.state = 'idle'; actor.atk = null; actor.atkName = null; actor.play('idle', 120); }
           }
         }
         actor.x = S.x;
@@ -163,6 +173,7 @@ const MoveList = {
     const close = (keep) => {
       scene.events.off('update', tick);
       if (actor) actor.destroy();
+      if (ownClock) delete scene.now;
       c.destroy();
       if (!keep && o.onClose) o.onClose();
     };
