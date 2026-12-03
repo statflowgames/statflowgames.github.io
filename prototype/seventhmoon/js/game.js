@@ -330,14 +330,17 @@ class Game extends Phaser.Scene {
   }
   spawnGroup() {
     const g = this.lock.groups[this.groupIdx++];
-    g.forEach(([k, s], i) => this.time.delayedCall(i * 350, () => { const m = this.spawn(k, s); if (m.def.boss) { this.boss = m; m.cool = 3200; if (typeof MoonW !== 'undefined') { MoonW.empower(this, m); MoonW.onBossSpawn(this, m); } } }));   // 🆕 2026-11-25 달의 시련·일곱 번째 달
+    const join = this.def.legion && this.groupIdx > 1;
+    g.forEach(([k, s], i) => this.time.delayedCall(i * 350, () => { const m = this.spawn(k, s); if (m.def.boss && this.def.legion) this.legionBoss(m, join); if (m.def.boss) { if (!this.def.legion || !this.boss || this.boss.dead) this.boss = m; m.cool = 3200 + i * 900; if (typeof MoonW !== 'undefined') { MoonW.empower(this, m); MoonW.onBossSpawn(this, m); } } }));   // 🆕 2026-11-25 달의 시련·일곱 번째 달
   }
   checkWave() {
     if (this.won || this.lost) return;
+    if (this.def.legion && this.lock) this.legionSpread();
     if (this.lock) {
-      const alive = this.monsters.filter(m => !m.dead).length;
+      const alive = this.monsters.filter(m => !m.dead && (!this.def.legion || m.def.boss)).length;   // ✏️ 2026-12-03 군단: 보스 기술로 불러낸 졸개는 세지 않는다
       const pending = this.lock.groups.length > this.groupIdx;
-      if (pending && alive <= 1 && !this.spawning) { this.spawning = true; this.time.delayedCall(500, () => { this.spawnGroup(); this.spawning = false; }); }
+      if (pending && alive <= 1 && !this.spawning && (!this.def.legion || (this.legionDown || 0) >= this.groupIdx)) {   // ✏️ 2026-12-03 군단: 보스 하나가 쓰러질 때마다 하나씩 합류
+      this.spawning = true; this.time.delayedCall(500, () => { this.spawnGroup(); this.spawning = false; }); }
       if (!pending && alive === 0 && !this.spawning && !this.lock.boss) {
         this.lock = null; this.bounds = { l: 0, r: STAGE_W };
         if (this.waveIdx >= this.waves.length) this.stageClear(); else if (!(typeof GoldGob !== 'undefined' && GoldGob.maybe(this))) this.showGo();   // 🆕 황금 고블린
@@ -380,7 +383,7 @@ class Game extends Phaser.Scene {
     for (const p of this.pickups) {
       if (p.dead || p.z > 0) continue;
       const dx = h.x - p.x, dy = h.y - p.y, d = Math.hypot(dx, dy);
-      if (d > 520 || d < 1) continue;
+      if (d < 1) continue;   // ✏️ 2026-12-03 520px 밖(화면 반대쪽 끝)은 안 끌려와 못 줍던 것 → 거리 제한 없앰
       const v = Math.min(d, (260 + (this.now - this.lootStart) * 0.5) * s);
       p.x += dx / d * v; p.y += dy / d * v;
     }
@@ -1130,12 +1133,26 @@ class Game extends Phaser.Scene {
     if (p.secret) return this.secretFound(p);
     if (p.ev) return StageEvents.onProp(this, p);
     if (r < (Q.has('oldmob') ? 0.35 : 0.08) && !this.rule.noHeal && !this.rule.noHeart) this.dropPickup(p.x, p.y, 'heal');   // ✏️ 상자 회복 하트 35% → 16% → 8% (2026-11-23)
-    else if (r < (Q.has('oldmob') ? 0.42 : 0.11)) this.dropPickup(p.x, p.y, 'loot');   // ✏️ 장비 26% → 6% → 3% (2026-11-28 직업 고정으로 내 장비가 더 많이 나와서)
-    else if (r < (Q.has('oldmob') ? 0.55 : 0.24)) this.dropPickup(p.x, p.y, 'cons');   // 소모품은 예전과 같은 13%
+    else if (r < (Q.has('oldmob') ? 0.42 : 0.09)) this.dropPickup(p.x, p.y, 'loot');   // ✏️ 장비 26% → 6% → 3% → 1% (2026-12-03 드롭 줄이기)
+    else if (r < (Q.has('oldmob') ? 0.55 : 0.17)) this.dropPickup(p.x, p.y, 'cons');   // ✏️ 소모품 13% → 8% (2026-12-03)
     const n = Phaser.Math.Between(3, 6);
     for (let i = 0; i < n; i++) this.dropPickup(p.x, p.y, 'coin');
   }
+  // 🆕 2026-12-03 일반 장비 자동 분해 (설정 「일반 장비 자동 분해」, 기본 켜짐)
+  //   일반 등급 · 이야기 장비 아님 · 지금 낀 같은 부위보다 세지 않을 때만 → 마석으로 (가방 분해와 같은 양)
+  autoJunk(it) {
+    if (!it || it.rar !== 0 || it.story || it.boss || (typeof Settings !== 'undefined' && Settings.d.autoJunk === false)) return false;
+    const s = this.save, eq = s.eq || {}, byId = id => id != null && s.bag.find(b => b.id === id);
+    const worn = it.slot === 'acc' ? [byId(eq.acc1), byId(eq.acc2)] : [byId(eq[it.slot])];
+    if (worn.some(w => !w) || itemPower(it) > Math.min(...worn.map(itemPower))) return false;   // 빈 칸이거나 더 세면 가방으로
+    const m = matOf(it), n = 1 + it.rar + Math.floor(it.plus / 2);
+    s.mats[m] = (s.mats[m] || 0) + n; it.junk = { m, n };
+    this.junked = (this.junked || 0) + 1;
+    return true;
+  }
   dropPickup(x, y, type, o = {}) {
+    // ✏️ 2026-12-03 심연의 탑은 층에서 장비가 떨어지지 않는다 (장비는 보스 층 결과 보상으로만) → 대신 금화 몇 닢
+    if (type === 'loot' && this.tower) { for (let i = 0; i < 3; i++) this.dropPickup(x, y, 'coin'); return; }
     let img;
     if (type === 'coin') {
       // ✏️ 2026-11-22 달 문양 금화: 빙글빙글 돌며 떨어진다 (옆으로 좁아졌다 넓어졌다)
@@ -1177,14 +1194,22 @@ class Game extends Phaser.Scene {
     for (const p of this.pickups) {
       p.t += dt;
       if (p.z > 0 || p.vz > 0) { p.vz -= 2000 * s; p.z += p.vz * s; p.x += p.vx * s; if (p.z < 0) { p.z = 0; p.vz = Math.abs(p.vz) > 200 ? -p.vz * 0.35 : 0; p.vx *= 0.5; } }
+      // ✏️ 2026-12-03 화면 끝(벽에 갇힌 구역·폰 버튼 자리)으로 튕겨 나가 못 줍던 것 → 주인공이 갈 수 있는 곳 안쪽으로 되돌린다
+      { const lo = this.lock ? this.bounds.l + 36 : 36, hi = this.lock ? this.bounds.r - 36 : STAGE_W - 36;
+        if (hi > lo) { if (p.x < lo) { p.x = lo; p.vx = Math.abs(p.vx) * 0.4; } else if (p.x > hi) { p.x = hi; p.vx = -Math.abs(p.vx) * 0.4; } } }
       const bob = p.z > 0 ? 0 : Math.sin(p.t / 200) * 3;
       p.img.setPosition(p.x, p.y - p.z - 14 + bob).setDepth(1000 + p.y);
       const reach = p.type === 'loot' ? 70 : 50;
       if (p.t > 400 && Math.abs(p.x - h.x) < reach && Math.abs(p.y - h.y) < 34 && h.z < 40 && h.state !== 'dead') {
         p.dead = true; p.img.destroy();
         if (p.type === 'coin') { this.gold += Math.max(1, Math.round(3 * (1 + this.stats.goldPct / 100) * (1 + (this.ch - 1) * 0.35) * (this.rule.goldMul || 1))); SFX.coin(p.x - this.cameras.main.scrollX); }
-        else if (p.type === 'cons') { const s2 = this.save, k2 = p.item; s2.belt[k2] = Math.min(9, (s2.belt[k2] || 0) + 1); SFX.ui('ui_equip'); this.floatText(h.x, h.y - 250, BELT[k2].ko + ' +1', '#ffe7a8', 24); }
+        else if (p.type === 'cons') {   // ✏️ 2026-12-03 벨트가 꽉 찼으면 금화로 바꿔 준다
+          const k2 = p.item, g2 = beltAdd(this.save, k2, 1); SFX.ui('ui_equip');
+          if (g2) { this.gold += g2; this.floatText(h.x, h.y - 250, tf('{0} 가득 · 금화 +{1}', BELT[k2].ko, g2), '#ffd34d', 22); }
+          else this.floatText(h.x, h.y - 250, BELT[k2].ko + ' +1', '#ffe7a8', 24);
+        }
         else if (p.type === 'heal') { const v = Math.round(h.maxHp * 0.18 * (1 + this.stats.healPct / 100)); h.hp = Math.min(h.maxHp, h.hp + v); SFX.heal(); this.floatText(h.x, h.y - 240, '+' + v, '#8f8'); h.showEmote('heart', 700); }
+        else if (this.autoJunk(p.item)) { SFX.ui('ui_equip'); this.floatText(h.x, h.y - 250, tf('{0} → {1} +{2}', p.item.name, MATS[p.item.junk.m], p.item.junk.n), '#c8d8ff', 20); }   // 🆕 2026-12-03 일반 장비 자동 분해
         else {
           this.loot.push(p.item);
           SFX.ui(p.item.rar >= 4 ? 'equip_jewel' : 'equip_weapon');
@@ -2209,8 +2234,8 @@ class Game extends Phaser.Scene {
       const c = this.add.container(0, 0).setScrollFactor(0).setDepth(7500);
       const g = this.add.graphics(); g.fillStyle(0x000000, 0.7).fillRect(0, 150, W, 150); g.fillStyle(0x9a2fd0).fillRect(0, 148, W, 4);
       c.add(g);
-      c.add(this.add.text(120, 178, this.tower ? tf('심연의 탑 {0}층 강화 보스', this.tower) : d.mid ? '중간 보스' : kind === 'void_shadow' ? '숨은 보스' : tf('{0}장 보스', this.ch), { fontFamily: 'sans-serif', fontSize: 22, color: '#d8b8ff' }));
-      c.add(this.add.text(120, 206, (this.tower ? '강화 ' : '') + d.ko, { fontFamily: 'serif', fontSize: 48, color: '#f6ffd8', stroke: '#1d2a08', strokeThickness: 8 }));
+      c.add(this.add.text(120, 178, this.def.legion ? tf('심연의 탑 {0}층 · 보스 군단', this.tower) : this.tower ? tf('심연의 탑 {0}층 강화 보스', this.tower) : d.mid ? '중간 보스' : kind === 'void_shadow' ? '숨은 보스' : tf('{0}장 보스', this.ch), { fontFamily: 'sans-serif', fontSize: 22, color: '#d8b8ff' }));
+      c.add(this.add.text(120, 206, this.def.legion ? tf('보스 {0}마리가 몰려온다', this.def.legion) : (this.tower ? '강화 ' : '') + d.ko, { fontFamily: 'serif', fontSize: 48, color: '#f6ffd8', stroke: '#1d2a08', strokeThickness: 8 }));
       // 🆕 공략 힌트 한 줄
       const gd = typeof BOSS_GIMMICK_DEF !== 'undefined' && BossGimmicks.on() && BOSS_GIMMICK_DEF[kind];
       if (gd && gd.hint) c.add(this.add.text(122, 266, '◆ ' + gd.hint, { fontFamily: 'sans-serif', fontSize: 20, color: '#ffd890', stroke: '#000', strokeThickness: 4 }));
@@ -2221,6 +2246,27 @@ class Game extends Phaser.Scene {
       this.time.delayedCall(2600, () => { if (!this.won && !this.lost) SFX.music(this.bossMusic(kind)); });
       this.cameras.main.shake(500, 0.006);
     });
+  }
+  // 🆕 2026-12-03 심연의 탑 보스 군단: 하나하나는 체력 55% · 부하 소환 없음 · 합류하면 알림
+  legionBoss(m, join) {
+    m.maxHp = m.hp = Math.round(m.maxHp * 0.55);
+    m.summon60 = m.summon30 = true;
+    if (join) {
+      SFX.roar(m.px, m.id); this.cameras.main.shake(400, 0.006);
+      this.floatText(this.hero.x, this.hero.y - 260, tf('{0} 합류!', m.def.ko), '#ff9a6a', 30);
+    }
+  }
+  // 군단 보스끼리 겹쳐 서지 않게 밀어낸다
+  legionSpread() {
+    const bs = this.monsters.filter(m => m.def.boss && !m.dead && !m.defeated);
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+      const a = bs[i], b = bs[j], dx = b.x - a.x, dy = b.y - a.y;
+      if (Math.abs(dx) < 170 && Math.abs(dy) < 60) {
+        const s = dx >= 0 ? 1 : -1, push = (170 - Math.abs(dx)) * 0.08;
+        if (a.state !== 'ult') a.x -= s * push;
+        if (b.state !== 'ult') b.x += s * push;
+      }
+    }
   }
   bossRage(b) {
     SFX.bossPhase(b.id,b.px);
@@ -2245,6 +2291,20 @@ class Game extends Phaser.Scene {
       const tn = 1 + (this.diff >= 2 ? 1 : 0) + (this.diff >= 3 ? 1 : 0);
       this.save.trophies[b.id] = (this.save.trophies[b.id] || 0) + tn;
       this.time.delayedCall(900, () => this.floatText(this.hero.x, this.hero.y - 280, tf('전리품 · {0}{1}', gd.trophy, tn > 1 ? ' ×' + tn : ''), '#ffb0ff', 30));
+    }
+    // 🆕 2026-12-03 보스 군단: 남은 보스가 있으면 계속. 마지막 하나는 분노한다
+    if (this.def.legion) {
+      const rest = this.monsters.filter(m => m !== b && m.def.boss && !m.dead && !m.defeated);
+      const pending = this.lock && this.lock.groups.length > this.groupIdx;
+      if (rest.length || pending) {
+        b.deathAudioPlayed = true; SFX.bossDown(b.px, b.id); this.slowmo = 400; this.cameras.main.flash(150, 255, 255, 255);
+        this.time.delayedCall(800, () => b.die());
+        this.legionDown = (this.legionDown || 0) + 1;
+        this.floatText(this.hero.x, this.hero.y - 260, tf('보스 {0}/{1} 처치', this.legionDown, this.def.legion), '#ffe27a', 28);
+        if (this.boss === b) { this.boss = rest[0] || null; this.bossShow = null; if (this.bossName) { this.bossName.destroy(); this.bossName = null; } }
+        if (rest.length === 1 && !pending) { rest[0].lastStand = true; this.floatText(rest[0].x, rest[0].y - rest[0].height - 60, '마지막 하나 · 분노!', '#ff5a3a', 32); }
+        return;
+      }
     }
     // 보스 러시: 마지막 보스가 아니면 다음 보스로
     if (this.def.allBoss && this.waveIdx < this.waves.length) {
@@ -2273,14 +2333,14 @@ class Game extends Phaser.Scene {
     Codex.kill(this.save, m);
     GearFx.onKill(this, m);
     this.passiveOnKill(m);   // 🆕 2026-11-22
-    // 🆕 소모품 드롭: 정예 60%, 보스 3개, 일반 3%
-    if (!this.won || d.boss) { const n = d.boss ? 3 : m.elite ? (Math.random() < 0.6 ? 1 : 0) : (Math.random() < 0.03 ? 1 : 0); for (let i = 0; i < n; i++) this.dropPickup(m.x, m.y, 'cons'); }
+    // 🆕 소모품 드롭: 정예 25%, 보스 1~2개, 일반 3%   (✏️ 2026-12-03 정예 60% → 25%, 보스 3개 → 1~2개)
+    if (!this.won || d.boss) { const n = d.boss ? 1 + (Math.random() < 0.5 ? 1 : 0) : m.elite ? (Math.random() < 0.25 ? 1 : 0) : (Math.random() < 0.03 ? 1 : 0); for (let i = 0; i < n; i++) this.dropPickup(m.x, m.y, 'cons'); }
     if (m.elite === 'split' && !this.won) for (let i = 0; i < 2; i++) {
       const c = new Monster(this, m.id, m.x + (i ? 50 : -50), m.y, { noElite: true });
       c.maxHp = c.hp = Math.round(m.maxHp * 0.3); c.rig.def.scale *= 0.8; c.state = 'air'; c.z = 60; c.vz = 380; c.vx = (i ? 1 : -1) * 200; c.play('m_air');
       this.monsters.push(c);
     }
-    if (m.elite) { if (Math.random() < 0.6) this.dropPickup(m.x, m.y, 'loot', { rar: 1, min: 1 }); this.expGain += (d.exp || 6); }   // ✏️ 2026-11-28 정예 장비 100% → 60%
+    if (m.elite) { if (Math.random() < 0.25) this.dropPickup(m.x, m.y, 'loot', { rar: 1, min: 1 }); this.expGain += (d.exp || 6); }   // ✏️ 정예 장비 100% → 60% → 25% (2026-12-03)
     this.expGain += Math.round((d.exp || 6) * (1 + this.stats.expPct / 100));
     if (this.stats.leech) { const h = this.hero; h.hp = Math.min(h.maxHp, h.hp + Math.round(h.maxHp * this.stats.leech / 100)); }
     if (d.boss) {
@@ -2293,7 +2353,7 @@ class Game extends Phaser.Scene {
     const n = Phaser.Math.Between(a, b);
     for (let i = 0; i < Math.ceil(n / 2); i++) this.dropPickup(m.x, m.y, 'coin');
     if (Math.random() < (Q.has('oldmob') ? 0.1 : 0.04) && !this.rule.noHeal) this.dropPickup(m.x, m.y, 'heal');   // ✏️ 2026-11-23 하트 10% → 4% (물약을 쓸 일이 생기게)
-    if (Math.random() < (d.sc >= 1.3 ? 0.07 : 0.015)) this.dropPickup(m.x, m.y, 'loot');   // ✏️ 4% → 2.5% → 1.5% (큰 몬스터 18% → 12% → 7%) · 2026-11-28
+    if (Math.random() < (d.sc >= 1.3 ? 0.025 : 0.005)) this.dropPickup(m.x, m.y, 'loot');   // ✏️ 4% → 2.5% → 1.5% → 0.5% (큰 몬스터 18% → 12% → 7% → 2.5%) · 2026-12-03
     // 동료가 쓰러지면 남은 졸개가 움찔한다
     for (const o of this.monsters) if (!o.dead && o !== m && o.kind !== 'barkhaul' && (o.state === 'idle' || o.state === 'move') && Math.random() < 0.5) {
       o.showEmote(Math.random() < 0.5 ? 'sweat' : 'shock', 800);
@@ -2335,8 +2395,8 @@ class Game extends Phaser.Scene {
     const s = this.save;
     // 바닥에 남은 금화와 장비는 자동으로 줍는다
     for (const p of this.pickups) {
-      if (p.type === 'loot') this.loot.push(p.item);
-      else if (p.type === 'cons') s.belt[p.item] = Math.min(9, (s.belt[p.item] || 0) + 1);
+      if (p.type === 'loot') { if (!this.autoJunk(p.item)) this.loot.push(p.item); }   // ✏️ 2026-12-03 자동 분해 · 벨트 가득이면 금화
+      else if (p.type === 'cons') this.gold += beltAdd(s, p.item, 1);
       else if (p.type === 'coin') this.gold += Math.round(3 * (1 + this.stats.goldPct / 100) * (1 + (this.ch - 1) * 0.35) * (this.rule.goldMul || 1));
       p.img.destroy();
     }
@@ -2525,32 +2585,56 @@ class Game extends Phaser.Scene {
       c.each(o => o.setScrollFactor && o.setScrollFactor(0));
       return;
     }
-    // 보상: 층이 높을수록 좋은 장비, 10층마다 보스 상자
-    const reward = [];
-    const nItems = (this.def.boss ? 3 : 1) + (rw >= 2 ? 1 : 0);
-    for (let i = 0; i < nItems; i++) { const it = rollDrop(s, Math.min(12, this.ch + 1), Math.min(7, Math.floor(n / 5)) + (this.def.boss ? 2 : 0), this.def.boss || n >= 20); s.bag = s.bag.filter(b => b !== it); reward.push(it); }
-    // 보스 층은 좋은 장비를 하나 보장한다 (20층부터 영웅, 30층부터 전설)
-    if (this.def.boss) { const it = makeItem(s, { cls: s.hero, slot: ['weapon', 'offhand', 'head', 'body'][Math.floor(Math.random() * 4)], tier: Math.min(3, Math.floor(this.ch / 2)), rar: n >= 30 ? 4 : n >= 20 ? 3 : 2 }); s.bag = s.bag.filter(b => b !== it); reward.unshift(it); }
+    // ✏️ 2026-12-03 보상 개편: 보통 층은 장비 없이 금화(×1.3)·경험치·마석만. 장비는 10층마다 보스 층에서만.
+    //   보스 층 처음 돌파 = 확정 장비 (10층 희귀 · 20층 영웅 · 30·50·70…층 전설 · 40·60…층 영웅) + 장비 1개
+    //   보스 층 다시 돌파 = 장비 1개(그 장 기준) + 심연 마석 1개 더 (31층부터 40층만 돌며 전설을 캐는 일을 막는다)
+    const reward = [], record = n > s.tower.best, first = this.def.boss && record;
+    const roll = () => { const it = rollDrop(s, Math.min(12, this.ch + 1), Math.min(7, Math.floor(n / 5)), first); s.bag = s.bag.filter(b => b !== it); reward.push(it); };
+    if (this.def.boss) {
+      // ✏️ 2026-12-03 확정 장비는 100층까지: 10층 희귀 · 20·30·40·60·80층 영웅 · 50·70·90·100층 전설 (직업 전설 4부위) · 25·75층 군단 = 영웅 + 심연 마석 3
+      //   전설은 아직 없는 부위로 (100층을 정복하면 세트가 다 모인다)
+      if (first && n <= 100) {
+        const legend = [50, 70, 90, 100].includes(n), rar = legend ? 4 : this.def.legion || n >= 20 ? 3 : 2, slots = ['weapon', 'offhand', 'head', 'body'];
+        const miss = legend ? slots.filter(sl => !s.bag.some(b => b.rar === 4 && b.cls === s.hero && b.slot === sl)) : [];
+        const pool = miss.length ? miss : slots;
+        const it = makeItem(s, { cls: s.hero, slot: pool[Math.floor(Math.random() * pool.length)], tier: Math.min(3, Math.floor(this.ch / 2)), rar }); s.bag = s.bag.filter(b => b !== it); reward.push(it); }
+      roll();
+    }
     const all = [...this.loot, ...reward];
     all.forEach(it => s.bag.push(it));
-    const gold = Math.round(this.gold * rw), exp = Math.round(this.expGain * rw);
+    const gold = Math.round(this.gold * rw * 1.3), exp = Math.round(this.expGain * rw);
     s.gold += gold;
     const lv0 = s.lv, ups = gainExp(s, exp);
-    s.mats.low += 1; if (n >= 10) s.mats.mid += 1; if (n >= 20) s.mats.high += 1; if (this.def.boss) s.mats.abyss += 1;
-    const record = n > s.tower.best;
+    const mat = { low: 2, mid: n >= 10 ? 1 + (Math.random() < 0.5 ? 1 : 0) : 0, high: n >= 20 ? 1 : 0, abyss: this.def.boss ? (first && n <= 100 ? 1 : 2) + (first && this.def.legion && n !== 50 && n !== 100 ? 3 : 0) : 0 };
+    for (const k in mat) s.mats[k] = (s.mats[k] || 0) + mat[k];
+    const prevBest = s.tower.best;
     if (record) s.tower.best = n;
+    const hallNew = Hall.put(s.hero, n);   // 🆕 2026-12-03 명예의 전당 (직업별 역대 최고, 슬롯을 지워도 남는다)
+    // 🆕 2026-12-03 주간 기록 (지난주와 비교) · 100층 정복 · 칭호
+    const wk = weekKey();
+    if (s.tower.wk !== wk) { s.tower.lastWeek = s.tower.wk === wk - 1 ? (s.tower.weekBest || 0) : 0; s.tower.wk = wk; s.tower.weekBest = 0; }
+    s.tower.weekBest = Math.max(s.tower.weekBest || 0, n);
+    const conquer = first && n === 100;
+    if (conquer) s.tower.conquered = true;
+    const title = record ? TOWER_TITLES.filter(([f]) => f > prevBest && f <= n).pop() : null;
     this.achieve(all, { win: true });
     Save.write();
-    c.add(UI.text(this, W / 2, 90, tf('{0}층 돌파!', n), 64, '#d8b8ff', { serif: true, st: 10 }).setOrigin(0.5));
-    c.add(UI.text(this, W / 2, 160, record ? tf('새 기록! 최고 {0}층', s.tower.best) : tf('최고 기록 {0}층', s.tower.best), 26, record ? '#ffe27a' : '#e8dcc8').setOrigin(0.5));
+    c.add(UI.text(this, W / 2, 90, conquer ? '심연의 탑 정복!' : this.def.legion ? tf('{0}층 보스 군단 격파!', n) : tf('{0}층 돌파!', n), 64, conquer ? '#ffe27a' : '#d8b8ff', { serif: true, st: 10 }).setOrigin(0.5));
+    c.add(UI.text(this, W / 2, 160, (record ? tf('새 기록! 최고 {0}층', s.tower.best) : tf('최고 기록 {0}층', s.tower.best)) + (title ? '   ·   ' + tf('칭호 「{0}」', title[1]) : ''), 26, record ? '#ffe27a' : '#e8dcc8').setOrigin(0.5));
+    if (hallNew && !record) c.add(UI.text(this, W / 2, 186, tf('명예의 전당 새 기록! {0} {1}층', DB.heroes[s.hero].name, n), 18, '#ffd890').setOrigin(0.5));
+    if (conquer) { c.add(UI.text(this, W / 2, 128, '여기서부터는 끝없는 기록 도전이에요', 20, '#fff2c8').setOrigin(0.5)); this.cameras.main.flash(600, 255, 230, 160); }
     c.add(UI.text(this, W / 2, 210, tf('금화 +{0}   경험치 +{1}{2}{3}', gold, exp, rw > 1 ? tf('   (규칙 보상 ×{0})', rw) : '', ups.length ? tf('   레벨 업! Lv.{0}→{1}', lv0, s.lv) : ''), 22, '#fff').setOrigin(0.5));
+    c.add(UI.fit(UI.text(this, W / 2, 244, Object.keys(mat).filter(k => mat[k]).map(k => tf('{0} +{1}', MATS[k], mat[k])).join('   '), 20, '#c8b8ff').setOrigin(0.5), 1000));
+    if (!all.length) c.add(UI.text(this, W / 2, 320, tf('장비는 10층마다 보스 층에서 나와요 · 다음 보스 {0}층', towerNextBoss(n)), 20, '#a898c0').setOrigin(0.5));
+    else if (this.def.boss && !first) c.add(UI.text(this, W / 2, 404, '다시 깬 보스 층 · 확정 장비는 처음 돌파할 때만', 16, '#a898c0').setOrigin(0.5));
+    else if (this.def.boss && n > 100) c.add(UI.text(this, W / 2, 404, '100층 이후는 확정 장비 대신 심연 마석', 16, '#a898c0').setOrigin(0.5));
     all.slice(0, 10).forEach((it, i) => {
       const slot = UI.itemSlot(this, W / 2 - (Math.min(10, all.length) - 1) * 48 + i * 96, 320, it, 84);
       c.add(slot);
       c.add(UI.text(this, slot.x, 370, UI.short(it.name, 6), 14, RARITY[it.rar].col).setOrigin(0.5, 0));
     });
     const next = towerFloor(n + 1, this.cfg.seed || 7);
-    c.add(UI.text(this, W / 2, 440, tf('다음: {0}{1}', next.name, next.rule ? '  ·  ' + next.rule.ko : ''), 22, '#d8c8ff').setOrigin(0.5));
+    c.add(UI.text(this, W / 2, 440, tf('다음: {0}{1}', next.name, next.rule ? '  ·  ' + towerRuleShort(next.rule) : ''), 22, '#d8c8ff').setOrigin(0.5));
     c.add(UI.text(this, W / 2, 476, '체력은 이어지고, 층을 오를 때마다 25% 회복해요', 17, '#c8b8a0').setOrigin(0.5));
     const hp = Math.min(this.hero.maxHp, this.hero.hp + this.hero.maxHp * (s.eq && Object.values(s.eq).filter(id => (itemById(s, id) || {}).set === '순례자의 증표').length >= 2 ? 0.35 : 0.25));
     const up = () => { SFX.music(null, { fade: 0.3 }); this.scene.restart({ stage: 'tower', ch: next.chScale, node: 'tower', def: next, hp, seed: this.cfg.seed }); };

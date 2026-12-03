@@ -77,6 +77,9 @@ const ACHIEVEMENTS = (() => {
   [10, 20, 30].forEach(n => add('lv' + n, `Lv.${n}`, tf('레벨 {0} 달성', n), s => s.lv >= n, n * 15));
   HERO_KEYS.forEach(k => add('cls_' + k, tf('{0}의 길', DB.heroes[k].name), tf('{0} 스테이지를 깼다', I18N.on ? DB.heroes[k].name : DB.heroes[k].name + (() => { const n = DB.heroes[k].name, c = n.charCodeAt(n.length - 1), j = (c - 0xac00) % 28; return j && j !== 8 ? '으로' : '로'; })()), s => (st(s).classClear[k] || 0) > 0, 150));
   [10, 20, 30].forEach(n => add('tower' + n, tf('탑 {0}층', n), tf('심연의 탑 {0}층 돌파', n), s => (s.tower && s.tower.best || 0) >= n, n * 20));
+  // 🆕 2026-12-03 50층 · 정복(100) · 칭호 층
+  add('tower50', tf('탑 {0}층', 50), tf('심연의 탑 {0}층 돌파', 50), s => (s.tower && s.tower.best || 0) >= 50, 600);
+  TOWER_TITLES.forEach(([n, ko]) => add('tower' + n, ko, tf('심연의 탑 {0}층 돌파', n), s => (s.tower && s.tower.best || 0) >= n, n >= 200 ? 2000 : 1000));
   [[1, '오늘도 모험'], [7, '일주일 개근']].forEach(([n, ko]) => add('daily' + n, ko, tf('오늘의 도전 {0}번 성공', n), s => (st(s).daily || 0) >= n, n === 1 ? 100 : 400));
   add('rush1', '보스 러시 완주', '주간 보스 러시를 끝까지 깼다', s => (st(s).rush || 0) >= 1, 300);
   add('rush5m', '번개 같은 손', '보스 러시를 5분 안에 깼다', s => st(s).rushBest && st(s).rushBest < 300000, 500);

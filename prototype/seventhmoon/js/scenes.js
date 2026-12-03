@@ -10,7 +10,7 @@ function heroOpen(k, s) { return !HERO_HINT[k] || (s && s.unlocked[k]) || global
 // ---------------------------------------------------------------------------
 class Title extends Phaser.Scene {
   constructor() { super('title'); }
-  preload() { Assets.preloadFor(this, Assets.forTitle(Save.has() ? Save.load() : null)); }
+  preload() { Save.fixSlot(); Assets.preloadFor(this, Assets.forTitle(Save.has() ? Save.load() : null)); }   // ✏️ 2026-12-03 fixSlot: 빈 슬롯에서 새로 시작하다 그만뒀으면 원래 모험으로
   create(data) {
     this.t = 0; this.rig = null; this.layers = null;
     if (data && data.pick) this.time.delayedCall(60, () => this.pickHero());   // 🆕 2026-11-28 체험을 마치고 돌아오면 직업 선택을 다시 연다
@@ -44,7 +44,7 @@ class Title extends Phaser.Scene {
       UI.text(this, W / 2 + 120, y + 48, tf('{0} Lv.{1} · {2}장 {3}', DB.heroes[s.hero].name, s.lv, s.ch, CHAPTERS[s.ch - 1].name) + (s.savedAt ? `  ·  ${UI.savedAgo(s)}` : ''), 18, '#e8dcc8').setOrigin(0.5);   // ✏️ 2026-11-26 마지막 저장
       y += 110;
     }
-    UI.button(this, W / 2 + 120, y, '새로 시작', () => this.newGame(has), { w: 360, h: 66, size: 28, col: has ? 0x4a2a14 : 0x7a3a10 });
+    UI.button(this, W / 2 + 120, y, has ? '저장 슬롯' : '새로 시작', () => (has ? this.slots() : this.newGame(false)), { w: 360, h: 66, size: 28, col: has ? 0x4a2a14 : 0x7a3a10 });   // ✏️ 2026-12-03 저장 슬롯
     y += 90;
     UI.button(this, W / 2 + 30, y, '조작법', () => this.help(), { w: 175, h: 56, size: 22, col: 0x3a2a1a });
     UI.button(this, W / 2 + 210, y, '설정', () => openSettings(this), { w: 175, h: 56, size: 22, col: 0x2a3a5a });
@@ -132,7 +132,7 @@ class Title extends Phaser.Scene {
       menu.add(UI.text(this, mx, y + 50, tf('{0} Lv.{1} · {2}장 {3}', DB.heroes[s.hero].name, s.lv, s.ch, CHAPTERS[s.ch - 1].name) + (s.savedAt ? `\n${UI.savedAgo(s)}` : ''), 15, '#f0e4cc', { align: 'center', st: 4, ls: 2 }).setOrigin(0.5));
       y += 112;
     } else y += 20;
-    menu.add(UI.button(this, mx, y, '새로 시작', () => this.newGame(has), { w: 268, h: 56, size: 25, col: has ? 0x4a2a14 : 0x7a3a10 }));
+    menu.add(UI.button(this, mx, y, has ? '저장 슬롯' : '새로 시작', () => (has ? this.slots() : this.newGame(false)), { w: 268, h: 56, size: 25, col: has ? 0x4a2a14 : 0x7a3a10 }));   // ✏️ 2026-12-03 저장 슬롯
     y += 66;
     menu.add(UI.button(this, mx - 68, y, '조작법', () => this.help(), { w: 128, h: 46, size: 19, col: 0x3a2a1a }));
     menu.add(UI.button(this, mx + 68, y, '설정', () => openSettings(this), { w: 128, h: 46, size: 19, col: 0x2a3a5a }));
@@ -142,6 +142,48 @@ class Title extends Phaser.Scene {
     this.input.keyboard.once('keydown-ENTER', () => (has ? this.cont() : this.newGame(false)));
   }
   cont() { SFX.resume(); this.scene.start('map'); }
+  // 🆕 2026-12-03 저장 슬롯 3개: 이어하기 · 지우기 · 빈 슬롯에서 새로 시작
+  slots() {
+    SFX.resume();
+    const c = this.add.container(0, 0).setDepth(100);
+    let changed = false;
+    const close = () => { c.destroy(); if (changed) this.scene.restart(); };
+    const draw = () => {
+      c.removeAll(true);
+      c.add(UI.blocker(this, 0.85));
+      c.add(UI.text(this, W / 2, 70, '저장 슬롯', 44, '#ffe7a8', { serif: true, st: 8 }).setOrigin(0.5));
+      c.add(UI.text(this, W / 2, 116, '슬롯마다 다른 직업으로 따로 모험할 수 있어요', 18, '#d8c8b0').setOrigin(0.5));
+      SAVE_SLOTS.forEach((_, i) => {
+        const d = Save.peek(i), x = W / 2 + (i - 1) * 392, top = 150, cur = i === Save.slot && !!d;
+        c.add(UI.panel(this, x - 180, top, 360, 440, { line: cur ? 0xe0b45a : 0x5a4a38, alpha: 0.95 }));
+        c.add(UI.text(this, x, top + 30, tf('슬롯 {0}', i + 1) + (cur ? '  ·  ' + tr('지금') : ''), 22, cur ? '#ffe27a' : '#c8b8a0', { bold: true }).setOrigin(0.5));
+        if (!d) {
+          c.add(UI.text(this, x, top + 190, '빈 슬롯', 30, '#6a5a48', { bold: true }).setOrigin(0.5));
+          c.add(UI.button(this, x, top + 380, '새로 시작', () => { Save.use(i); c.destroy(); this.pickHero(); }, { w: 240, h: 58, size: 24, col: 0x7a3a10 }));
+          return;
+        }
+        const p = UI.img(this, x, top + 200, 'portrait/' + d.hero);
+        if (p) { p.setOrigin(0.5, 1).setScale(Math.min(140 / p.height, 160 / p.width)); c.add(p); }
+        const C = CHAPTERS[Math.max(0, Math.min(CHAPTERS.length, d.ch) - 1)];
+        c.add(UI.fit(UI.text(this, x, top + 226, `${DB.heroes[d.hero].name}  Lv.${d.lv}`, 24, '#ffe7a8', { bold: true }).setOrigin(0.5), 330));
+        c.add(UI.fit(UI.text(this, x, top + 258, tf('{0}장 {1}', d.ch, C ? C.name : ''), 18, '#e8dcc8').setOrigin(0.5), 330));
+        c.add(UI.text(this, x, top + 286, d.tower && d.tower.best ? tf('심연의 탑 최고 {0}층', d.tower.best) : '', 16, '#c8b8ff').setOrigin(0.5));
+        c.add(UI.text(this, x, top + 310, UI.savedAgo(d), 15, '#a89a88').setOrigin(0.5));
+        c.add(UI.button(this, x, top + 352, '이어하기', () => { Save.use(i); Save.load(); c.destroy(); this.cont(); }, { w: 240, h: 54, size: 24 }));
+        c.add(UI.button(this, x, top + 408, '지우기', () => confirmWipe(i, d), { w: 160, h: 40, size: 18, col: 0x5a1a10 }));
+      });
+      c.add(UI.button(this, W / 2, 650, '뒤로', close, { w: 200, h: 52, size: 22, col: 0x3a2a1a }));
+    };
+    const confirmWipe = (i, d) => {
+      const q = this.add.container(0, 0).setDepth(110);
+      q.add(UI.blocker(this, 0.7));
+      q.add(UI.panel(this, W / 2 - 330, 214, 660, 276));
+      q.add(UI.text(this, W / 2, 290, tf('슬롯 {0} ({1} Lv.{2})을 지울까요?', i + 1, DB.heroes[d.hero].name, d.lv) + '\n' + tr('지우면 되돌릴 수 없어요 · 명예의 전당 기록은 남아요'), 24, '#fff', { align: 'center', ls: 8 }).setOrigin(0.5));
+      q.add(UI.button(this, W / 2 - 130, 410, '지우기', () => { Save.wipe(i); changed = true; q.destroy(); draw(); }, { w: 220, col: 0x8a2a10 }));
+      q.add(UI.button(this, W / 2 + 130, 410, '취소', () => q.destroy(), { w: 220, col: 0x3a2a1a }));
+    };
+    draw();
+  }
   newGame(confirm) {
     SFX.resume();
     if (confirm) {
@@ -182,7 +224,7 @@ class Title extends Phaser.Scene {
       }
       else c.add(UI.text(this, x, y + 172, '잠김', 18, '#9a8a78').setOrigin(0.5));
     });
-    c.add(UI.button(this, W / 2, 650, '뒤로', () => c.destroy(), { w: 200, h: 52, size: 22, col: 0x3a2a1a }));
+    c.add(UI.button(this, W / 2, 650, '뒤로', () => { c.destroy(); if (!Save.trial && !Save.has() && Save.any()) { Save.fixSlot(); this.scene.restart(); } }, { w: 200, h: 52, size: 22, col: 0x3a2a1a }));
   }
   begin(hero) {
     Trial.stop();
@@ -370,12 +412,12 @@ class MapScene extends Phaser.Scene {
     this.sel = id;
     if (this.info) this.info.destroy();
     const c = this.add.container(0, 0).setDepth(60);
-    c.add(UI.panel(this, W / 2 - 410, H - 172, 820, 166, { alpha: 0.94 }));   // ✏️ 2026-11-26 그림 창 테두리가 두꺼워 위·옆으로 넓힘
+    // ✏️ 2026-12-02 출발 창을 세로 카드로 (전엔 아래 가운데 820×166 — 지도 아래쪽 노드를 가렸다). 높이는 글 양에 맞춘다
+    //   오른쪽 아래가 기본, 그 장의 노드를 가리면 왼쪽 아래 (2장 보스·12장 달 너머 등). 글이 길면(다국어) 글자를 줄이기 전에 카드를 넓힌다
     const st = n.stage && STAGES[n.stage];
     const keyKo = CHAPTERS[ch - 1].part === 2 ? '흑월 씨앗' : '월석', keyA = keyRoute(ch) === 'A';
     const typeKo = { trial: '달의 시련', final: '숨은 최종 보스', stage: '전투', midboss: keyA ? tf('중간 보스 · {0}', keyKo) : '중간 보스', event: '이벤트', treasure: keyA ? '보물 · 장비 상자' : keyRoute(ch) === 'none' ? '보물 · 길드 금고' : tf('보물 · {0}', keyKo), boss: '챕터 보스', side: '곁가지 의뢰 (선택)' }[n.type];
     const title = st ? st.name : n.type === 'event' ? tf('{0} 이벤트', CHAPTERS[ch - 1].routeB) : '';
-    c.add(UI.text(this, W / 2 - 370, H - 138, tf('[{0}]  {1}', typeKo, title), 26, '#ffe7a8', { bold: true }));
     let desc = '';
     if (st) {
       const kinds = [...new Set(st.waves.flat().join(',').split(',').map(x => x.split('*')[0]))];
@@ -392,14 +434,48 @@ class MapScene extends Phaser.Scene {
     if (st && !STAGES[n.stage].boss && !pick && !(n.route && !s.route['c' + ch] && ch === s.ch)) desc += (s.secrets && s.secrets[n.stage]) ? '   ★ 숨은 보물 찾음' : '   숨은 보물 ?';
     if (st && typeof HiddenRoute !== 'undefined') desc += HiddenRoute.mapDesc(ch, n.stage);   // 🆕 숨은 길
     if (typeof MoonW !== 'undefined') desc += MoonW.mapDesc(ch, id);   // 🆕 2026-11-25 달의 시련·달 너머
-    if (n.route && !s.route['c' + ch] && ch === s.ch) desc += both ? '\n※ 이 장은 두 길을 모두 지나야 보스에게 갈 수 있어요. 먼저 갈 길만 골라요' : '\n※ 고르면 이번 회차엔 다른 길이 막혀요';
+    if (n.route && !s.route['c' + ch] && ch === s.ch) desc += tr(both ? '\n※ 이 장은 두 길을 모두 지나야 보스에게 갈 수 있어요. 먼저 갈 길만 골라요' : '\n※ 고르면 이번 회차엔 다른 길이 막혀요');   // ✏️ 2026-12-02 tr — 번역표 키가 \n 으로 시작해 줄 단위 번역에서 빠졌다
     const lockBoth = both && id === 'boss' && ch === s.ch && !openNodes(s, ch).includes('boss') && !nodeCleared(s, ch, 'boss');   // 🆕 2026-11-28 출발 버튼 자리에 안내
-    c.add(UI.text(this, W / 2 - 370, H - 98, desc, 19, '#e8dcc8', { wrap: 560, ls: 4 }));
     const replay = ch < s.ch;
     const again = n.type === 'trial' || n.type === 'final';   // 🆕 달의 시련·달 너머는 다른 주인공으로 다시 할 수 있다
     const can = replay ? true : openNodes(s, ch).includes(id) && (!nodeCleared(s, ch, id) || again);
-    if (can || (replay && n.type !== 'event')) c.add(UI.button(this, W / 2 + 300, H - 80, replay || nodeCleared(s, ch, id) ? '다시 하기' : '출발', () => this.startNode(id), { w: 170, h: 64, size: 28 }));
-    else if (lockBoth) { const t = UI.text(this, W / 2 + 300, H - 80, '두 길을 모두 깨면 열려요', 20, '#ffd38a', { bold: true, st: 4, align: 'center', wrap: 190 }).setOrigin(0.5); UI.fitBox(t, 100, 0.6); c.add(t); }
+    const btn = can || (replay && n.type !== 'event');
+    const foot = btn || lockBoth ? 16 + 54 + 26 : 26;
+    // 카드가 올라갈 수 있는 한계: 오른쪽 버튼들(저장하기) 아래 404, 그 장의 노드가 카드 폭 안에 있으면 그 노드 바로 아래까지
+    //   노드(반지름 30) + 노드 사이 길(다음 노드까지 직선으로 8px마다, 폭 18)
+    const NN = chapterNodes(ch), has = k => !!(MAP_NODES[ch] || MAP_POS)[k], pts = [];
+    for (const k of Object.keys(NN).filter(has)) {
+      const [x1, y1] = this.pos(k); pts.push([x1, y1, 30]);
+      for (const nx of (NN[k].next || []).filter(has)) {
+        const [x2, y2] = this.pos(nx), m = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 8);
+        for (let i = 1; i < m; i++) pts.push([x1 + (x2 - x1) * i / m, y1 + (y2 - y1) * i / m, 18]);
+      }
+    }
+    const cardX = (side, pw) => side === 'r' ? W - pw - 6 : 6;
+    const room = (side, pw) => { const x0 = cardX(side, pw); return H - 6 - pts.reduce((t, [x, y, r]) => x > x0 - r && x < x0 + pw + r ? Math.max(t, y + r + 2) : t, 404); };
+    const side = room('r', 300) >= 290 || room('r', 300) >= room('l', 300) ? 'r' : 'l';   // 장마다 한쪽으로 고정 (2장·12장은 왼쪽)
+    const build = pw => {
+      const PX = cardX(side, pw), IX = PX + 30, IW = pw - 60;
+      const ty = UI.text(this, IX, 0, typeKo, 15, '#d8b070', { bold: true }); UI.fit(ty, IW);
+      const tt = UI.text(this, IX, 0, title || ' ', 21, '#ffe7a8', { bold: true, wrap: IW }); UI.fitBox(tt, 66, 0.7);
+      const dt = UI.text(this, IX, 0, desc.replace(/ {3}/g, '\n'), 16, '#e8dcc8', { wrap: IW, ls: 3 });
+      const head = 28 + ty.displayHeight + 2 + tt.displayHeight + 8;
+      return { pw, PX, IW, ty, tt, dt, head, maxH: room(side, pw), need: head + dt.height + foot, kill() { ty.destroy(); tt.destroy(); dt.destroy(); } };
+    };
+    // 넘치면 넓혀 본다: 다 들어가는 가장 좁은 폭, 없으면 가장 덜 넘치는 폭
+    let L = build(300);
+    for (const pw of [360, 420]) {
+      if (L.need <= L.maxH) break;
+      const L2 = build(pw);
+      if (L2.maxH / L2.need > L.maxH / L.need) { L.kill(); L = L2; } else L2.kill();
+    }
+    const { ty, tt, dt, PX, IW } = L, PW = L.pw, maxH = L.maxH;
+    UI.fitBox(dt, maxH - L.head - foot, 0.7);
+    const PH = Math.max(btn ? 220 : 140, L.head + dt.displayHeight + foot), PY = H - 6 - PH, BX = PX + PW / 2, BY = PY + PH - 26 - 27;
+    c.add([UI.panel(this, PX, PY, PW, PH, { alpha: 0.94 }), ty, tt, dt]);
+    ty.y = PY + 28; tt.y = ty.y + ty.displayHeight + 2; dt.y = tt.y + tt.displayHeight + 8;
+    if (btn) c.add(UI.button(this, BX, BY, replay || nodeCleared(s, ch, id) ? '다시 하기' : '출발', () => this.startNode(id), { w: 200, h: 54, size: 24 }));
+    else if (lockBoth) { const t = UI.text(this, BX, BY, '두 길을 모두 깨면 열려요', 17, '#ffd38a', { bold: true, st: 4, align: 'center', wrap: IW }).setOrigin(0.5); UI.fitBox(t, 54, 0.6); c.add(t); }
     this.info = c;
     if (!quiet) SFX.go();
   }
@@ -910,7 +986,7 @@ class Bag extends MenuBase {
     UI.button(this, 690, 100, this.all ? '모든 직업' : '이 직업만', () => { this.all = !this.all; this.draw(); }, { w: 150, h: 40, size: 17, col: 0x3a2a1a });
     items.slice(this.page * per, this.page * per + per).forEach((it, i) => {
       const x = 460 + (i % 6) * 92, y = 175 + Math.floor(i / 6) * 96;
-      const c = UI.itemSlot(this, x, y, it, 80, () => { this.sel = it; this.draw(); });
+      const c = UI.itemSlot(this, x, y, it, 80, () => { this.sel = it; this.pvOff = null; this.draw(); });
       if (this.sel === it) c.add(this.add.rectangle(0, 0, 86, 86).setStrokeStyle(3, 0xffffff));
     });
     if (!items.length) UI.text(this, 600, 300, '가방이 비었어요', 22, '#8a7a68').setOrigin(0.5);
@@ -945,7 +1021,7 @@ class Bag extends MenuBase {
       const lim = curIt0 ? 462 : eqSlot ? 506 : 482;
       if (y > lim) { const k = (lim - 130) / (y - 130); for (const o of objs) { o.setScale(k); o.y = 130 + (o.y - 130) * k; } y = lim; }
       UI.button(this, 1103, 540, it.lock ? '잠금 해제' : '잠그기', () => { it.lock = !it.lock; Save.write(); UI.toast(this, it.lock ? '잠갔어요 · 분해·조합 재료로 쓰이지 않아요' : '잠금을 풀었어요'); this.draw(); }, { w: 190, h: 44, size: 18, col: 0x3a2a1a });   // 🆕
-      if (eqSlot) UI.button(this, 1103, 600, '해제', () => { delete s.eq[eqSlot]; Save.write(); this.draw(); }, { w: 190, h: 54, size: 22, col: 0x3a2a1a });
+      if (eqSlot) UI.button(this, 1103, 600, '해제', () => { delete s.eq[eqSlot]; this.pvOff = it; Save.write(); this.draw(); }, { w: 190, h: 54, size: 22, col: 0x3a2a1a });   // ✏️ 2026-12-02 해제 직후엔 미리보기로 다시 입혀 보이지 않게
       else if (canEq) {
         const cur = this.targetSlot(it), curIt = s.eq[cur] && itemById(s, s.eq[cur]);
         if (curIt) UI.fitBox(UI.text(this, 998, Math.min(y + 6, 470), tf('지금: {0}\n전투력 {1}', itemLabel(curIt), this.powerDiff(it, cur)), 16, '#c8b8a0', { wrap: 210 }), 44, 0.55);   // ✏️ 2026-11-28 다국어: 「잠그기」 버튼(518~)에 안 닿게
@@ -956,7 +1032,7 @@ class Bag extends MenuBase {
   // 🆕 2026-11-26 미리보기: 가방에서 고른(장착 안 한) 이 직업 장비를 끼운 가짜 저장본
   previewSave(s) {
     const it = this.sel;
-    if (!it || !s.bag.includes(it) || Object.values(s.eq).includes(it.id) || !(it.cls === 'acc' || it.cls === s.hero)) return null;
+    if (!it || it === this.pvOff || !s.bag.includes(it) || Object.values(s.eq).includes(it.id) || !(it.cls === 'acc' || it.cls === s.hero)) return null;
     return { ...s, eq: { ...s.eq, [this.targetSlot(it)]: it.id } };
   }
   // 몸 위치별 장착 칸: 왼쪽 = 머리·몸·보조, 오른쪽 = 장신구 둘·무기. 칸에서 그 부위까지 금빛 선
@@ -1627,7 +1703,7 @@ class Credits extends Phaser.Scene {
 function towerOpen(s) { return s && (s.ch > 1 || (s.cleared.c1 || []).includes('boss')); }
 class TowerGate extends Phaser.Scene {
   constructor() { super('towergate'); }
-  preload() { Assets.preloadFor(this, ['bg/abyss_far', 'bg/far', ...Assets.icons()]); }
+  preload() { Assets.preloadFor(this, ['bg/abyss_far', 'bg/far', ...Assets.icons(), ...HERO_KEYS.map(k => 'portrait/' + k)]); }   // ✏️ 2026-12-03 명예의 전당 얼굴
   create() {
     const s = Save.data || Save.load();
     if (!s) { this.scene.start('title'); return; }
@@ -1637,29 +1713,53 @@ class TowerGate extends Phaser.Scene {
     this.add.rectangle(0, 0, W, H, 0x0a0614, 0.55).setOrigin(0);
     const ic = UI.img(this, W / 2 - 330, 300, 'icon/tower'); if (ic) ic.setScale(220 / ic.height);
     UI.text(this, W / 2 + 80, 90, '심연의 탑', 72, '#e0c8ff', { serif: true, st: 10 }).setOrigin(0.5);
-    UI.text(this, W / 2 + 80, 160, '끝없이 오르는 탑. 층마다 규칙이 바뀌고, 10층마다 강화 보스가 기다린다.\n높이 오를수록 전설과 세트 장비가 잘 나온다.', 20, '#e8dcf8', { align: 'center', ls: 8 }).setOrigin(0.5, 0);
-    UI.text(this, W / 2 + 80, 250, tf('최고 기록  {0}층', s.tower.best), 34, '#ffe27a', { bold: true, st: 6 }).setOrigin(0.5);
+    UI.text(this, W / 2 + 80, 160, '끝없이 오르는 탑. 10층마다 강화 보스, 25층마다 보스 군단이 기다린다.\n100층을 넘으면 정복 · 그 뒤로는 끝없는 기록 도전.', 20, '#e8dcf8', { align: 'center', ls: 8 }).setOrigin(0.5, 0);
+    // ✏️ 2026-12-03 칭호 · 이번 주 / 지난주 기록
+    const ttl = towerTitle(s.tower.best), wk0 = weekKey(), wkNow = s.tower.wk === wk0 ? (s.tower.weekBest || 0) : 0, wkLast = s.tower.wk === wk0 ? (s.tower.lastWeek || 0) : s.tower.wk === wk0 - 1 ? (s.tower.weekBest || 0) : 0;
+    UI.text(this, W / 2 + 80, 254, tf('최고 기록  {0}층', s.tower.best) + (ttl ? '  「' + tr(ttl) + '」' : ''), 34, '#ffe27a', { bold: true, st: 6 }).setOrigin(0.5);
+    if (wkNow || wkLast) UI.text(this, W / 2 + 80, 287, tf('이번 주 {0}층  ·  지난주 {1}층', wkNow, wkLast), 17, '#c8b8e0').setOrigin(0.5);
     const ally = s.ally && s.ally !== s.hero ? tf('동료: {0}', DB.heroes[s.ally].name) : '동료 없음 (캠프에서 고를 수 있어요)';
-    UI.text(this, W / 2 + 80, 296, `${DB.heroes[s.hero].name} Lv.${s.lv} · ${ally}`, 20, '#c8b8e0').setOrigin(0.5);
+    UI.text(this, W / 2 + 80, 314, `${DB.heroes[s.hero].name} Lv.${s.lv} · ${ally}`, 20, '#c8b8e0').setOrigin(0.5);
     const cps = towerCheckpoints(s.tower.best);
     UI.text(this, W / 2 + 80, 350, '시작할 층', 22, '#d8c8ff').setOrigin(0.5);
     cps.slice(-5).forEach((f, i, arr) => {
       const x = W / 2 + 80 + (i - (arr.length - 1) / 2) * 170;
       const fl = towerFloor(f, s.tower.seed || 7);
       UI.button(this, x, 410, tf('{0}층', f), () => this.start(f), { w: 150, h: 60, size: 26, col: 0x4a2a7a });
-      UI.text(this, x, 450, fl.rule ? fl.rule.ko.split(' · ')[0] : '규칙 없음', 13, '#b8a8d0', { align: 'center', wrap: 160 }).setOrigin(0.5, 0);
+      UI.text(this, x, 450, fl.rule ? towerRuleShort(fl.rule) : '규칙 없음', 13, '#b8a8d0', { align: 'center', wrap: 160 }).setOrigin(0.5, 0);
     });
     // 다른 도전
     const dd = dailyDef(s), today = s.daily && s.daily.date === dayKey() && s.daily.done;
     UI.button(this, W / 2 - 120, 545, '오늘의 도전', () => { SFX.music(null, { fade: 0.3 }); this.scene.start('game', { stage: 'daily', ch: dd.chScale, node: 'daily', def: dailyDef(s) }); }, { w: 240, h: 58, size: 22, col: 0x6a4a14 });
-    UI.text(this, W / 2 - 120, 580, today ? '오늘 보상 받음' : (dd.rule ? dd.rule.ko.split(' · ')[0] : ''), 13, today ? '#9ae07a' : '#e0c890', { align: 'center', wrap: 240 }).setOrigin(0.5, 0);
+    UI.text(this, W / 2 - 120, 580, today ? '오늘 보상 받음' : (dd.rule ? towerRuleShort(dd.rule) : ''), 13, today ? '#9ae07a' : '#e0c890', { align: 'center', wrap: 240 }).setOrigin(0.5, 0);
     const wk = s.rush && s.rush.week === weekKey() ? s.rush : null;
     UI.button(this, W / 2 + 280, 545, '주간 보스 러시', () => { SFX.music(null, { fade: 0.3 }); const d = rushDef(s); this.scene.start('game', { stage: 'rush', ch: d.chScale, node: 'rush', def: d }); }, { w: 260, h: 58, size: 22, col: 0x6a1a1a });
     UI.text(this, W / 2 + 280, 580, wk && wk.best ? tf('이번 주 기록 {0}', fmtTime(wk.best)) : '이번 주 첫 완주 시 전설 장비', 13, '#e0c890').setOrigin(0.5, 0);
     UI.button(this, W / 2 - 150, 660, '◀ 지도로', () => this.scene.start('map'), { w: 220, h: 50, size: 22, col: 0x3a2a1a });
     UI.button(this, W / 2 + 110, 660, '캠프', () => this.scene.start('camp'), { w: 180, h: 50, size: 22, col: 0x4a2a14 });
+    UI.button(this, W / 2 + 330, 660, '명예의 전당', () => this.hall(), { w: 220, h: 50, size: 21, col: 0x5a3a8a });   // 🆕 2026-12-03
     SFX.music('bgm_tower_a'); SFX.ambience('abyss');
     this.input.keyboard.on('keydown-ESC', () => this.scene.start('map'));
+  }
+  // 🆕 2026-12-03 명예의 전당: 직업별 역대 최고 층과 칭호 (저장 슬롯을 지워도 남는다)
+  hall() {
+    const c = this.add.container(0, 0).setDepth(200), h = Hall.get();
+    c.add(UI.blocker(this, 0.82));
+    c.add(UI.panel(this, W / 2 - 420, 70, 840, 580, { alpha: 0.97 }));
+    c.add(UI.text(this, W / 2, 118, '명예의 전당', 40, '#e0c8ff', { serif: true, st: 8 }).setOrigin(0.5));
+    c.add(UI.text(this, W / 2, 162, '직업마다 역대 최고 기록 · 새로 시작해도 남아요', 18, '#c8b8e0').setOrigin(0.5));
+    const keys = HERO_KEYS.filter(k => DB.heroes[k] && (h[k] || heroOpen(k, null)));
+    const top = Math.max(0, ...keys.map(k => (h[k] || {}).best || 0));
+    keys.forEach((k, i) => {
+      const y = 214 + i * 66, o = h[k], best = (o && o.best) || 0, crown = best && best === top;
+      const row = this.add.graphics(); row.fillStyle(crown ? 0x4a3070 : 0x24183a, 0.9).fillRoundedRect(W / 2 - 380, y - 28, 760, 56, 10); c.add(row);
+      const p = UI.img(this, W / 2 - 340, y + 26, 'portrait/' + k); if (p) { p.setOrigin(0.5, 1).setScale(Math.min(54 / p.height, 54 / p.width)); c.add(p); }
+      c.add(UI.text(this, W / 2 - 296, y, DB.heroes[k].name, 24, '#ffe7a8', { bold: true }).setOrigin(0, 0.5));
+      c.add(UI.text(this, W / 2 + 40, y, best ? tf('{0}층', best) : '—', 28, best ? '#ffe27a' : '#6a5a78', { bold: true, st: 4 }).setOrigin(0.5));
+      const tt = best ? towerTitle(best) : null;
+      c.add(UI.text(this, W / 2 + 350, y, (crown ? '♛ ' : '') + (tt ? '「' + tr(tt) + '」' : ''), 20, '#e0c8ff').setOrigin(1, 0.5));
+    });
+    c.add(UI.button(this, W / 2, 612, '닫기', () => c.destroy(), { w: 200, h: 50, size: 22, col: 0x3a2a1a }));
   }
   start(f) {
     const s = Save.data, def = towerFloor(f, s.tower.seed || 7);

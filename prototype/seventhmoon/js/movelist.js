@@ -168,11 +168,13 @@ const MoveList = {
       }
       actor.draw(dt, false);
       actor.rig.c.setDepth(D + 2); actor.shadow.setDepth(D + 1);
+      if (typeof AttackFeel !== 'undefined' && AttackFeel.ageGhosts) AttackFeel.ageGhosts(scene, dt);   // ✏️ 2026-12-02 공격 잔상이 안 사라지고 쌓이던 것 (야영지·표지엔 전투 루프가 없다)
     };
     scene.events.on('update', tick);
     const close = (keep) => {
       scene.events.off('update', tick);
       if (actor) actor.destroy();
+      if (typeof AttackFeel !== 'undefined' && AttackFeel.clearGhosts) AttackFeel.clearGhosts(scene);
       if (ownClock) delete scene.now;
       c.destroy();
       if (!keep && o.onClose) o.onClose();

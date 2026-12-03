@@ -303,11 +303,23 @@ const AttackFeel = {
     }
     scene.feelDots = scene.feelDots.filter(d => d.age < d.life);
     // 5) 🆕 몸 잔상이 흐려지며 사라진다 (다 쓴 것은 다시 쓴다)
-    if (scene.feelGhosts) {
-      for (const q of scene.feelGhosts) { q.age += dt; const u = Math.min(1, q.age / q.life); q.rt.setAlpha(q.a0 * (1 - u) ** 1.6); if (q.grow) q.rt.setScale(1 + q.grow * (1 - (1 - u) ** 3)); }
-      for (const q of scene.feelGhosts) if (q.age >= q.life) { q.rt.setVisible(false); scene.feelGhostPool.push(q.rt); }
-      scene.feelGhosts = scene.feelGhosts.filter(q => q.age < q.life);
-    }
+    this.ageGhosts(scene, dt);
+  },
+  // ✏️ 2026-12-02 잔상 흐리기를 따로 — 전투 루프가 없는 곳(야영지·표지의 조작법 시연)이나 일시정지 중 시연에서도 사라지게
+  //   한 프레임에 두 번 불려도(전투 tick + 조작법 tick) 한 번만 센다
+  ageGhosts(scene, dt) {
+    if (!scene.feelGhosts) return;
+    const fr = scene.game && scene.game.loop ? scene.game.loop.frame : -1;
+    if (fr >= 0 && scene.feelGhostFrame === fr) return;
+    scene.feelGhostFrame = fr;
+    for (const q of scene.feelGhosts) { q.age += dt; const u = Math.min(1, q.age / q.life); q.rt.setAlpha(q.a0 * (1 - u) ** 1.6); if (q.grow) q.rt.setScale(1 + q.grow * (1 - (1 - u) ** 3)); }
+    for (const q of scene.feelGhosts) if (q.age >= q.life) { q.rt.setVisible(false); scene.feelGhostPool.push(q.rt); }
+    scene.feelGhosts = scene.feelGhosts.filter(q => q.age < q.life);
+  },
+  clearGhosts(scene) {   // 🆕 남은 잔상을 바로 지운다 (조작법 창 닫을 때)
+    if (!scene.feelGhosts) return;
+    for (const q of scene.feelGhosts) { q.rt.setVisible(false); scene.feelGhostPool.push(q.rt); }
+    scene.feelGhosts = [];
   },
 
   // ===================== 🆕 4차 몸 전체 (2026-11-24: '주인공 동작 더 화려하게, 자연스럽게') =====================

@@ -1,5 +1,22 @@
 // 저장, 성장, 장비. 저장은 localStorage(나중에 Capacitor Preferences로 바꾼다).
 const SAVE_KEY = 'seventhmoon.save.v1';
+// 🆕 2026-12-03 저장 슬롯 3개. 1번 = 예전 키 그대로 (기존 저장은 옮길 것 없이 1번 슬롯이 된다)
+const SAVE_SLOTS = [SAVE_KEY, SAVE_KEY + '.s2', SAVE_KEY + '.s3'];
+const SLOT_KEY = 'seventhmoon.slot';
+// 🆕 2026-12-03 명예의 전당: 슬롯을 지우거나 새로 시작해도 남는 직업별 탑 최고 기록 { warrior: { best, at } }
+const HALL_KEY = 'seventhmoon.hall';
+const Hall = {
+  get() { try { return JSON.parse(localStorage.getItem(HALL_KEY) || '{}'); } catch (e) { return {}; } },
+  // 기록이 더 높을 때만 적는다. 새 기록이면 true
+  put(hero, best) {
+    if (!hero || !best) return false;
+    const h = this.get(), o = h[hero];
+    if (o && o.best >= best) return false;
+    h[hero] = { best, at: Date.now() };
+    try { const t = JSON.stringify(h); localStorage.setItem(HALL_KEY, t); NativeStore.mirror(HALL_KEY, t); } catch (e) { /* 무시 */ }
+    return true;
+  },
+};
 // 🆕 2026-11-28 처음 산 사람 표시 — 지금은 완전 유료. 나중에 「무료 + 정식판 결제」로 바꾸면
 //   그 날짜보다 먼저 시작한 사람(first)은 정식판을 그대로 열어 준다 (Play는 유료 앱 구매를 따로 확인하기 어렵다).
 //   기기에 한 번만 적고(OWNER_KEY: 새 게임·저장 지우기에도 남음), 저장 데이터(s.owner)에도 복사한다(백업 코드로 옮겨도 따라감).
@@ -152,9 +169,36 @@ function newSave(hero = 'warrior') {
 
 const Save = {
   data: null,
-  has() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } },
+  // 🆕 2026-12-03 지금 슬롯 (0~2). 처음엔 마지막으로 쓴 슬롯, 그 슬롯이 비었으면 가장 최근에 저장한 슬롯
+  _slot: null,
+  get slot() {
+    if (this._slot == null) {
+      let i = 0; try { i = +localStorage.getItem(SLOT_KEY) || 0; } catch (e) { /* 무시 */ }
+      if (!(i >= 0 && i < SAVE_SLOTS.length)) i = 0;
+      if (!this.peek(i)) { const r = SAVE_SLOTS.map((_, j) => [j, this.peek(j)]).filter(x => x[1]).sort((a, b) => (b[1].savedAt || 0) - (a[1].savedAt || 0))[0]; if (r) i = r[0]; }
+      this._slot = i;
+    }
+    return this._slot;
+  },
+  key() { return SAVE_SLOTS[this.slot]; },
+  use(i) {
+    if (i === this.slot) return;
+    this._slot = i; this.data = null; this.trial = null;
+    try { localStorage.setItem(SLOT_KEY, String(i)); NativeStore.mirror(SLOT_KEY, String(i)); } catch (e) { /* 무시 */ }
+  },
+  // 슬롯을 열지 않고 들여다보기 (슬롯 고르기 화면)
+  peek(i) { try { const d = JSON.parse(localStorage.getItem(SAVE_SLOTS[i]) || 'null'); return d && d.v === 1 ? d : null; } catch (e) { return null; } },
+  any() { return SAVE_SLOTS.some((_, i) => !!this.peek(i)); },
+  // 지금 슬롯이 비었는데 다른 슬롯에 모험이 있으면 가장 최근 것으로 (새로 시작하려다 그만뒀을 때)
+  fixSlot() {
+    if (this.trial || this.has()) return;
+    const r = SAVE_SLOTS.map((_, j) => [j, this.peek(j)]).filter(x => x[1]).sort((a, b) => (b[1].savedAt || 0) - (a[1].savedAt || 0))[0];
+    if (r) this.use(r[0]);
+  },
+  has() { try { return !!localStorage.getItem(this.key()); } catch (e) { return false; } },
   load() {
-    try { const t = localStorage.getItem(SAVE_KEY); if (t) this.data = JSON.parse(t); } catch (e) { this.data = null; }
+    this.data = null;
+    try { const t = localStorage.getItem(this.key()); if (t) this.data = JSON.parse(t); } catch (e) { this.data = null; }
     if (this.data && this.data.v !== 1) this.data = null;
     // ✏️ 2026-11-22 4장·9장 선택이 공통 장면으로 옮겨짐: 예전에 이미 고른 저장이면 다시 묻지 않는다
     const f = this.data && this.data.flags;
@@ -174,6 +218,7 @@ const Save = {
     // ✏️ 2026-11-24 직업 목록에 섞여 들어간 diff2·엔딩 기록 따위를 걸러 낸다 (heroUnlocks 참고)
     if (d && d.unlocked) d.unlocked = heroUnlocks(d.unlocked);
     Owner.stamp(d);   // 🆕 2026-11-28
+    if (d && d.tower && d.tower.best) Hall.put(d.hero, d.tower.best);   // 🆕 2026-12-03 예전 기록도 명예의 전당에
     return this.data;
   },
   // ✏️ 2026-11-26 저장 시각(savedAt)을 남기고, 화면에 「✓ 저장됨」을 잠깐 띄운다 (UI.savedMark). 성공하면 true
@@ -182,13 +227,19 @@ const Save = {
     if (this.trial) return true;
     try {
       if (this.data) this.data.savedAt = Date.now();
-      const t = JSON.stringify(this.data); localStorage.setItem(SAVE_KEY, t); NativeStore.mirror(SAVE_KEY, t);
+      const k = this.key(), t = JSON.stringify(this.data); localStorage.setItem(k, t); NativeStore.mirror(k, t);
       if (typeof UI !== 'undefined' && UI.savedMark) UI.savedMark();
-      return localStorage.getItem(SAVE_KEY) === t;
+      return localStorage.getItem(k) === t;
     } catch (e) { return false; /* 저장 실패는 조용히 */ }
   },
   fresh(hero) { this.data = newSave(hero); Owner.stamp(this.data); this.write(); return this.data; },
-  wipe() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 무시 */ } this.data = null; },
+  // ✏️ 2026-12-03 슬롯 번호를 주면 그 슬롯을 지운다 (없으면 지금 슬롯). 앱 저장소(Preferences)에서도 지운다
+  wipe(i = this.slot) {
+    const k = SAVE_SLOTS[i];
+    try { localStorage.removeItem(k); } catch (e) { /* 무시 */ }
+    NativeStore.drop(k);
+    if (i === this.slot) this.data = null;
+  },
   // 백업 코드 (내보내기·불러오기)
   exportCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(this.data)))); },
   importCode(code) { const d = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (d.v !== 1) throw new Error('버전'); this.data = d; this.write(); },
@@ -424,6 +475,12 @@ function stageIncome(ch) { ch = Math.max(1, Math.min(12, ch || 1)); return PART2
 // 소모품 가격 배율: ✏️ 2026-11-28 수입이 오른 만큼의 3/4쯤 따라 오른다 (1장 1배 · 6장 약 2.3배 · 12장 약 10배) — 예전 절반
 function priceMul(ch) { return 1 + (stageIncome(ch) / 350 - 1) * 0.75; }
 function beltPrice(k, s) { const b = BELT[k]; return Math.round(b.price * priceMul(s ? s.ch : 1) / 5) * 5; }
+// 🆕 2026-12-03 벨트에 넣기 (종류마다 최대 9개). 넘친 만큼은 상점 값의 40%를 금화로 돌려준다 → 돌려줄 금화
+function beltAdd(s, k, n = 1) {
+  const have = s.belt[k] || 0, put = Math.max(0, Math.min(n, 9 - have));
+  s.belt[k] = have + put;
+  return (n - put) * Math.max(5, Math.round(beltPrice(k, s) * 0.4 / 5) * 5);
+}
 function canFuse(s, it) { return !!it && it.rar <= 3 && !it.boss && !it.lock && !wornIds(s).has(it.id); }
 function fuseInfo(s, rar, steps = 0) {
   const R = FUSE_RULE[rar], pity = Math.min(R.pityMax || 0, ((s.fusePity || {})[rar] || 0) * (R.pity || 0));

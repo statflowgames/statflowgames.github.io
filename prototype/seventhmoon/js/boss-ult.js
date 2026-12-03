@@ -20,6 +20,7 @@ const BossUlt = {
   // 필살기를 쓸 차례인지 (idle/move에서 부름)
   due(m) {
     if (!this.on() || m.dead) return false;
+    if (m.scene.monsters && m.scene.monsters.some(o => o !== m && !o.dead && o.state === 'ult')) return false;   // 🆕 2026-12-03 보스가 여럿일 때 필살기는 한 번에 하나만
     const marks = m.def.mid ? [0.4] : [0.5, 0.2];
     m.ultUsed = m.ultUsed || 0;
     return m.ultUsed < marks.length && m.hp < m.maxHp * marks[m.ultUsed];

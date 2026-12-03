@@ -1013,7 +1013,7 @@ class Monster extends Actor {
       this.poiseHitT = (this.poiseHitT || 0) + dt;
       if (this.poiseHitT > 1500 && st !== 'stagger') this.poise = Math.min(100, this.poise + 25 * s);
     }
-    const rage = this.hp < this.maxHp * 0.5;
+    const rage = this.hp < this.maxHp * 0.5 || this.lastStand;   // ✏️ 2026-12-03 lastStand: 탑 보스 군단의 마지막 하나
     if (st === 'ult') return BossUlt.update(this, dt);   // 🆕 2026-11-24 필살기 진행 (js/boss-ult.js)
     if (this.gimmick && BossGimmicks.update(this, dt, rage)) return;
     if (rage && !this.raged) { this.raged = true; this.startRoar(true); return; }

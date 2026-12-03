@@ -248,8 +248,8 @@ const HiddenRoute = {
     const s = sc.save;
     for (const p of sc.pickups) {
       if (p.dead) continue;
-      if (p.type === 'loot') into.loot.push(p.item);
-      else if (p.type === 'cons') s.belt[p.item] = Math.min(9, (s.belt[p.item] || 0) + 1);
+      if (p.type === 'loot') { if (!(sc.autoJunk && sc.autoJunk(p.item))) into.loot.push(p.item); }   // ✏️ 2026-12-03 일반 장비 자동 분해
+      else if (p.type === 'cons') into.gold += beltAdd(s, p.item, 1);   // ✏️ 벨트 가득이면 금화
       else if (p.type === 'coin') into.gold += Math.round(3 * (1 + sc.stats.goldPct / 100) * (1 + (sc.ch - 1) * 0.35) * (sc.rule.goldMul || 1));
       if (p.img) p.img.destroy();
     }
