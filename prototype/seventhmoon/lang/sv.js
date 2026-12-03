@@ -1,7 +1,7 @@
 // 블랙문 번역표 (sv) — 한국어 원문: 번역. python tools/i18n.py 로 관리 (손으로 고쳐도 된다)
 I18N.add({
   "구르고 나서 바로 공격하면 「회피 반격」!\n직업마다 다른 기술이 나가요 (1.2초에 한 번)": "Anfall direkt efter en rullning för en ”Undvikningskontring”!\nVarje klass har ett eget drag (en gång var 1,2 sekund)",
-  "강화 {0}": "Förstärk {0}",
+  "강화 {0}": "Förstärkt {0}",
   "끌려간다!": "Du dras in!",
   "강공격!": "Kraftigt anfall!",
   "보스가 붉게 빛나면 강공격!\n구르기로 피하거나, 맞는 순간에 가드해서 막으세요.": "När bossen lyser rött kommer ett kraftigt anfall!\nRulla undan eller blockera precis när anfallet träffar.",

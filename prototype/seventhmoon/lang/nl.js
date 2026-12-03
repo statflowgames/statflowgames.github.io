@@ -1,7 +1,7 @@
 // 블랙문 번역표 (nl) — 한국어 원문: 번역. python tools/i18n.py 로 관리 (손으로 고쳐도 된다)
 I18N.add({
   "구르고 나서 바로 공격하면 「회피 반격」!\n직업마다 다른 기술이 나가요 (1.2초에 한 번)": "Val aan direct na een rol voor een ‘Ontwijkingscounter’!\nElke klasse voert een eigen aanval uit (eens per 1,2 sec.)",
-  "강화 {0}": "Verbeteren {0}",
+  "강화 {0}": "Versterkte {0}",
   "끌려간다!": "Je wordt meegetrokken!",
   "강공격!": "Zware aanval!",
   "보스가 붉게 빛나면 강공격!\n구르기로 피하거나, 맞는 순간에 가드해서 막으세요.": "Als de baas rood oplicht, volgt een zware aanval!\nOntwijk met een rol of blokkeer precies op het moment van impact.",

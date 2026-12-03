@@ -1,7 +1,7 @@
 // 블랙문 번역표 (ms) — 한국어 원문: 번역. python tools/i18n.py 로 관리 (손으로 고쳐도 된다)
 I18N.add({
   "구르고 나서 바로 공격하면 「회피 반격」!\n직업마다 다른 기술이 나가요 (1.2초에 한 번)": "Serang sejurus selepas berguling untuk \"Serangan Balas Mengelak\"!\nSetiap kelas menggunakan kemahiran berlainan (sekali setiap 1.2 saat)",
-  "강화 {0}": "Tingkatkan {0}",
+  "강화 {0}": "{0} Diperkuat",
   "끌려간다!": "Ditarik masuk!",
   "강공격!": "Serangan kuat!",
   "보스가 붉게 빛나면 강공격!\n구르기로 피하거나, 맞는 순간에 가드해서 막으세요.": "Apabila bos bersinar merah, serangan kuat akan datang!\nBerguling untuk mengelak atau bertahan tepat ketika terkena serangan.",

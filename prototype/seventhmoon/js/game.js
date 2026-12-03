@@ -2235,7 +2235,8 @@ class Game extends Phaser.Scene {
       const g = this.add.graphics(); g.fillStyle(0x000000, 0.7).fillRect(0, 150, W, 150); g.fillStyle(0x9a2fd0).fillRect(0, 148, W, 4);
       c.add(g);
       c.add(this.add.text(120, 178, this.def.legion ? tf('심연의 탑 {0}층 · 보스 군단', this.tower) : this.tower ? tf('심연의 탑 {0}층 강화 보스', this.tower) : d.mid ? '중간 보스' : kind === 'void_shadow' ? '숨은 보스' : tf('{0}장 보스', this.ch), { fontFamily: 'sans-serif', fontSize: 22, color: '#d8b8ff' }));
-      c.add(this.add.text(120, 206, this.def.legion ? tf('보스 {0}마리가 몰려온다', this.def.legion) : (this.tower ? '강화 ' : '') + d.ko, { fontFamily: 'serif', fontSize: 48, color: '#f6ffd8', stroke: '#1d2a08', strokeThickness: 8 }));
+      c.add(this.add.text(120, 206, this.def.legion ? tf('보스 {0}마리가 몰려온다', this.def.legion) : (this.tower ? tf('강화 {0}', d.ko) : d.ko),   // ✏️ 2026-12-03 번역: 앞에 붙이던 '강화 '가 다른 말에서 안 바뀌었다
+        { fontFamily: 'serif', fontSize: 48, color: '#f6ffd8', stroke: '#1d2a08', strokeThickness: 8 }));
       // 🆕 공략 힌트 한 줄
       const gd = typeof BOSS_GIMMICK_DEF !== 'undefined' && BossGimmicks.on() && BOSS_GIMMICK_DEF[kind];
       if (gd && gd.hint) c.add(this.add.text(122, 266, '◆ ' + gd.hint, { fontFamily: 'sans-serif', fontSize: 20, color: '#ffd890', stroke: '#000', strokeThickness: 4 }));

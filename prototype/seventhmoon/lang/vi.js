@@ -1,7 +1,7 @@
 // 블랙문 번역표 (vi) — 한국어 원문: 번역. python tools/i18n.py 로 관리 (손으로 고쳐도 된다)
 I18N.add({
   "구르고 나서 바로 공격하면 「회피 반격」!\n직업마다 다른 기술이 나가요 (1.2초에 한 번)": "Tấn công ngay sau khi lăn để dùng “Phản kích né tránh”!\nMỗi lớp có kỹ năng riêng (mỗi 1,2 giây một lần)",
-  "강화 {0}": "Cường hóa {0}",
+  "강화 {0}": "{0} Cường hóa",
   "끌려간다!": "Bị kéo vào!",
   "강공격!": "Đòn đánh mạnh!",
   "보스가 붉게 빛나면 강공격!\n구르기로 피하거나, 맞는 순간에 가드해서 막으세요.": "Khi trùm phát sáng đỏ, nó sắp tung đòn mạnh!\nHãy lăn để né hoặc đỡ đúng lúc đòn đánh trúng.",
