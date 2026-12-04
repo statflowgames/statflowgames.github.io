@@ -31,7 +31,7 @@ const Cinema = {
     c.t += dt;
     for (const m of sc.monsters) if (!m.dead || m.state === 'dying') m.draw(dt, m !== c.live);
     sc.hero.draw(dt, true);
-    if (sc.ally) sc.ally.draw(dt, true);
+    for (const al of sc.allies || []) al.draw(dt, true);
     if (c.tick) c.tick(c.t, dt);
     sc.drawHud();
     if (c.t >= c.dur) this.end(sc);

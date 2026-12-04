@@ -487,11 +487,14 @@ class MapScene extends Phaser.Scene {
       runTalk(this, `c${ch}_event`, () => { clearNode(s, ch, id); Save.write(); this.scene.restart({ ch }); }, { once: true });
       return;
     }
-    const go = () => { SFX.music(null, { fade: 0.4 }); this.scene.start('game', { stage: node.stage, ch, node: id }); };
-    if (node.type === 'boss') runTalk(this, `c${ch}_preboss`, go, { once: true });
-    else if (node.type === 'side') runTalk(this, `c${ch}_side`, go, { once: true });   // 🆕 곁가지 의뢰
-    else if (node.type === 'final') runTalk(this, 'pre_moonx', go);   // 🆕 2026-11-25 달 너머
-    else go();
+    // ✏️ 2026-12-04 출발 → 운명의 수레바퀴(동료 0~2명) → 대화 → 전투 (js/fate.js)
+    FateSlot.go(this, { stage: node.stage, ch, node: id }, cfg => {
+      const go = () => { SFX.music(null, { fade: 0.4 }); this.scene.start('game', cfg); };
+      if (node.type === 'boss') runTalk(this, `c${ch}_preboss`, go, { once: true });
+      else if (node.type === 'side') runTalk(this, `c${ch}_side`, go, { once: true });   // 🆕 곁가지 의뢰
+      else if (node.type === 'final') runTalk(this, 'pre_moonx', go);   // 🆕 2026-11-25 달 너머
+      else go();
+    });
   }
   chapterIntro() {
     const s = Save.data, ch = this.ch;
@@ -539,7 +542,7 @@ class MapScene extends Phaser.Scene {
   finalEnding() {
     const s = Save.data, e = endingFor(s);
     if (e === 'end_true' && !s.flags.void_done) {
-      runTalk(this, 'pre_void', () => this.scene.start('game', { stage: 'x_void', ch: 6, node: 'void' }));
+      runTalk(this, 'pre_void', () => FateSlot.go(this, { stage: 'x_void', ch: 6, node: 'void' }));   // ✏️ 2026-12-04 수레바퀴
       return;
     }
     // 🆕 2026-11-24 (검토 B1) 희생은 리세가 자기 뜻과 대가를 말하고 함께 고른다 → 받아들이면 희생, 함께 버티면 봉인
@@ -638,7 +641,7 @@ class Camp extends Phaser.Scene {
     r.c.setPosition(660, 668 - r.foot * r.def.scale).setScale(r.def.scale);
     this.rig = r; this.t = 0;
     this.ar = null;
-    if (s.ally && s.ally !== s.hero && RIGS[s.ally]) {
+    if (false) {   // ✏️ 2026-12-04 캠프에서 동료를 고르지 않는다 (출발 때 운명의 수레바퀴) → 캠프에 동료를 세워 두지 않음
       const a = new Rig(this, RIGS[s.ally]()); a.measure(P.stand);
       a.c.setPosition(760, 690 - a.foot * a.def.scale).setScale(a.def.scale);
       this.ar = a;
@@ -649,7 +652,7 @@ class Camp extends Phaser.Scene {
     const medals = !UI.oldUi() && this.textures.exists('uiset/icon_bag');
     if (medals) UI.medal(this, 62, 50, 'uiset/icon_map', '지도로', () => this.scene.start('map'));
     else UI.button(this, 20 + 95, 44, '◀ 지도로', () => this.scene.start('map'), { w: 190, h: 56, size: 24 });
-    const nav = [['icon_codex', '도감', () => openMenu(this, 'codex')], ['icon_ally', '동료', () => this.pickAlly()], ['icon_class', '직업', () => this.pickClass()], ['icon_bag', '가방', () => openMenu(this, 'bag')], ['icon_menu', '메뉴', () => this.sysMenu()]];
+    const nav = [['icon_codex', '도감', () => openMenu(this, 'codex')], ['icon_class', '직업', () => this.pickClass()], ['icon_bag', '가방', () => openMenu(this, 'bag')], ['icon_menu', '메뉴', () => this.sysMenu()]];
     const NW = medals ? 92 : 124, NG = medals ? 0 : 8;
     nav.forEach(([ic, t, f], i) => {
       const x = W - 20 - NW / 2 - (nav.length - 1 - i) * (NW + NG);
@@ -1718,7 +1721,7 @@ class TowerGate extends Phaser.Scene {
     const ttl = towerTitle(s.tower.best), wk0 = weekKey(), wkNow = s.tower.wk === wk0 ? (s.tower.weekBest || 0) : 0, wkLast = s.tower.wk === wk0 ? (s.tower.lastWeek || 0) : s.tower.wk === wk0 - 1 ? (s.tower.weekBest || 0) : 0;
     UI.text(this, W / 2 + 80, 254, tf('최고 기록  {0}층', s.tower.best) + (ttl ? '  「' + tr(ttl) + '」' : ''), 34, '#ffe27a', { bold: true, st: 6 }).setOrigin(0.5);
     if (wkNow || wkLast) UI.text(this, W / 2 + 80, 287, tf('이번 주 {0}층  ·  지난주 {1}층', wkNow, wkLast), 17, '#c8b8e0').setOrigin(0.5);
-    const ally = s.ally && s.ally !== s.hero ? tf('동료: {0}', DB.heroes[s.ally].name) : '동료 없음 (캠프에서 고를 수 있어요)';
+    const ally = '동료는 출발할 때 운명의 수레바퀴로';   // ✏️ 2026-12-04
     UI.text(this, W / 2 + 80, 314, `${DB.heroes[s.hero].name} Lv.${s.lv} · ${ally}`, 20, '#c8b8e0').setOrigin(0.5);
     const cps = towerCheckpoints(s.tower.best);
     UI.text(this, W / 2 + 80, 350, '시작할 층', 22, '#d8c8ff').setOrigin(0.5);
@@ -1730,10 +1733,10 @@ class TowerGate extends Phaser.Scene {
     });
     // 다른 도전
     const dd = dailyDef(s), today = s.daily && s.daily.date === dayKey() && s.daily.done;
-    UI.button(this, W / 2 - 120, 545, '오늘의 도전', () => { SFX.music(null, { fade: 0.3 }); this.scene.start('game', { stage: 'daily', ch: dd.chScale, node: 'daily', def: dailyDef(s) }); }, { w: 240, h: 58, size: 22, col: 0x6a4a14 });
+    UI.button(this, W / 2 - 120, 545, '오늘의 도전', () => FateSlot.go(this, { stage: 'daily', ch: dd.chScale, node: 'daily', def: dailyDef(s) }, cfg => { SFX.music(null, { fade: 0.3 }); this.scene.start('game', cfg); }), { w: 240, h: 58, size: 22, col: 0x6a4a14 });
     UI.text(this, W / 2 - 120, 580, today ? '오늘 보상 받음' : (dd.rule ? towerRuleShort(dd.rule) : ''), 13, today ? '#9ae07a' : '#e0c890', { align: 'center', wrap: 240 }).setOrigin(0.5, 0);
     const wk = s.rush && s.rush.week === weekKey() ? s.rush : null;
-    UI.button(this, W / 2 + 280, 545, '주간 보스 러시', () => { SFX.music(null, { fade: 0.3 }); const d = rushDef(s); this.scene.start('game', { stage: 'rush', ch: d.chScale, node: 'rush', def: d }); }, { w: 260, h: 58, size: 22, col: 0x6a1a1a });
+    UI.button(this, W / 2 + 280, 545, '주간 보스 러시', () => { const d = rushDef(s); FateSlot.go(this, { stage: 'rush', ch: d.chScale, node: 'rush', def: d }, cfg => { SFX.music(null, { fade: 0.3 }); this.scene.start('game', cfg); }); }, { w: 260, h: 58, size: 22, col: 0x6a1a1a });
     UI.text(this, W / 2 + 280, 580, wk && wk.best ? tf('이번 주 기록 {0}', fmtTime(wk.best)) : '이번 주 첫 완주 시 전설 장비', 13, '#e0c890').setOrigin(0.5, 0);
     UI.button(this, W / 2 - 150, 660, '◀ 지도로', () => this.scene.start('map'), { w: 220, h: 50, size: 22, col: 0x3a2a1a });
     UI.button(this, W / 2 + 110, 660, '캠프', () => this.scene.start('camp'), { w: 180, h: 50, size: 22, col: 0x4a2a14 });
@@ -1763,7 +1766,6 @@ class TowerGate extends Phaser.Scene {
   }
   start(f) {
     const s = Save.data, def = towerFloor(f, s.tower.seed || 7);
-    SFX.music(null, { fade: 0.3 });
-    this.scene.start('game', { stage: 'tower', ch: def.chScale, node: 'tower', def, seed: s.tower.seed || 7 });
+    FateSlot.go(this, { stage: 'tower', ch: def.chScale, node: 'tower', def, seed: s.tower.seed || 7 }, cfg => { SFX.music(null, { fade: 0.3 }); this.scene.start('game', cfg); });   // ✏️ 2026-12-04 수레바퀴 (탑을 내려갈 때까지 같은 동료)
   }
 }

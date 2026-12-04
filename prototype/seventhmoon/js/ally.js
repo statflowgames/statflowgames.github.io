@@ -73,7 +73,7 @@ class Ally extends Actor {
       const a = this.atk;
       this.vx *= Math.pow(0.0008, s); this.vy = 0;
       if (this.st >= a.hit[0] && this.st <= a.hit[1]) {
-        if (a.proj && !this.fired) { this.fired = true; sc.heroShoot(this, { ...a.proj, dmg: a.proj.dmg * 0.7 }); }
+        if (a.proj && !this.fired) { this.fired = true; sc.heroShoot(this, { ...a.proj, dmg: a.proj.dmg * 0.7 * (this.atkMul || 1) }); }   // ✏️ 2026-12-04 수레바퀴 장비 공격력
         if (a.dmg) sc.meleeHit(this, a);
       }
       if (this.st >= a.dur) { this.toIdle(); }

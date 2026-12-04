@@ -177,7 +177,7 @@ const GearFx = {
     if (c.has('hunterRange')) k *= 1 + Math.min(0.4, Math.max(0, Math.abs(m.x - h.x) - 150) / 1000);
     if (c.has('sixMoons')) k *= 1 + 0.04 * g.moons;
     if (c.has('eclipse') && sc.buffs.awk > 0) k *= 1.2;
-    if (c.has('set2:쌍월의 서약') && sc.ally && !sc.ally.dead && sc.ally.tgt === m) k *= 1.2;
+    if (c.has('set2:쌍월의 서약') && (sc.allies || []).some(al => !al.dead && al.tgt === m)) k *= 1.2;
     return k;
   },
   critAdd(sc, m) {

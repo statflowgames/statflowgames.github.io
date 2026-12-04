@@ -55,7 +55,6 @@ const Assets = {
   // ---- 장면별로 필요한 그림 ----
   heroKeys(s) {
     const g = [s ? s.hero : 'warrior', 'warrior'];
-    if (s && s.ally && s.ally !== s.hero) g.push(s.ally);
     // 🆕 주인공 머리 장비 착용 그림 (지금 직업 것만)
     const helms = s ? this.group('head_gear').filter(k => k.startsWith('head_gear/' + s.hero + '_')) : [];
     // 🆕 2026-11-25 장착한 몸 갑옷 시트 하나만 (지금 직업)

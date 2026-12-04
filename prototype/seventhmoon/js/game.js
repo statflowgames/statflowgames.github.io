@@ -108,6 +108,8 @@ class Game extends Phaser.Scene {
       if (this.cfg.stage && /^c\d+_s2$/.test(this.cfg.stage)) cut.push(`hidden/c${this.cfg.ch}_closed`, `hidden/c${this.cfg.ch}_open`);
       if (!def.boss && !def.tower && !def.mode) cut.push(...Assets.group('gold_goblin'));   // ✏️ 2026-11-25 황금 고블린 그림 (작다)   // 🆕 2026-11-24 숨은 길 입구 그림 (있을 때만)
     }
+    const fk = (this.cfg.fate && this.cfg.fate.comps || []).map(c => c.k).filter(k => sv && k !== sv.hero);   // 🆕 2026-12-04 수레바퀴 동료 그림
+    if (fk.length) cut.push(...Assets.groups(fk), ...(typeof CuteHeroes !== 'undefined' ? CuteHeroes.keys(fk) : []));
     Assets.preloadFor(this, [...Assets.forStage(def, sv), ...(this.cfg.stage ? StageEvents.assetKeys(this.cfg.stage) : []), ...cut.filter(k => MAN[k])]);
   }
   create() {
@@ -156,11 +158,18 @@ class Game extends Phaser.Scene {
     this.heroTip = this.mode === 'story' && typeof HERO_TIP !== 'undefined' && HERO_TIP[s.hero] && !s.seen['tip_' + s.hero] ? { wait: 6500 } : null;   // 🆕 2026-11-22 직업 대표 기술 안내 (한 번)
     if (typeof GoldGob !== 'undefined') GoldGob.roll(this);   // 🆕 2026-11-24 황금 고블린 (아주 가끔)
     // AI 동료
-    this.ally = null; this.allyCmd = s.allyCmd || 'cover'; this.allyBonus = null;
-    if (s.ally && s.ally !== s.hero && s.unlocked[s.ally] && RIGS[s.ally] && !this.def.drill) {   // ✏️ 2026-11-25 훈련장은 혼자
-      this.ally = new Ally(this, s.ally, 150, 650);
-      this.allyBonus = allyCombo(s.hero, s.ally);
-    }
+    // ✏️ 2026-12-04 동료는 캠프에서 고르지 않고 출발 때 운명의 수레바퀴로 0~2명 (cfg.fate, js/fate.js) → 2명이면 셋이서 싸운다
+    this.allies = []; this.allyCmd = s.allyCmd || 'cover'; this.allyBonus = null;
+    const fate = this.def.drill || this.cfg.trial ? null : this.cfg.fate;   // 훈련장·직업 체험은 혼자
+    this.soloBonus = !!(fate && fate.solo);   // 꽝꽝꽝 = 단독 행군: 이기면 금화·경험치 +50% · 주인공 공격력 +10%
+    if (fate) (fate.comps || []).filter(c => c.k !== s.hero && RIGS[c.k]).slice(0, 2).forEach((c, i) => {
+      const al = new Ally(this, c.k, 150 - i * 40, 650 - i * 70 + 35);
+      al.atkMul = 1 + (c.power || 0) / 100; al.fate = c; al.slot = i;
+      this.allies.push(al);
+    });
+    this.ally = this.allies[0] || null;   // 예전 코드·도감용 (첫째 동료)
+    const party = [s.hero, ...this.allies.map(a => a.key)];
+    for (let i = 0; i < party.length && !this.allyBonus; i++) for (let j = i + 1; j < party.length && !this.allyBonus; j++) if (i === 0 || this.allies.length > 1) this.allyBonus = allyCombo(party[i], party[j]);
     // 모바일 전용: 터치 조작을 항상 보여 준다 (?kb는 개발용 키보드 화면)
     this.isTouch = !Q.has('kb');
     this.buildHud();
@@ -177,7 +186,7 @@ class Game extends Phaser.Scene {
     else if (this.def.hidden) this.stageIntro(tf('제{0}장  ·  숨은 길', this.ch), this.def.name, '이 길을 아는 이는 많지 않다…', { accent: 0xb89cff });   // 🆕 2026-11-24
     else {
       const chap = typeof CHAPTERS !== 'undefined' && CHAPTERS[this.ch - 1];
-      this.stageIntro(chap ? tf('제{0}장  ·  {1}', this.ch, chap.name) : tf('제{0}장', this.ch), this.def.name, this.routeRule ? tf('길의 규칙  ·  {0}', this.routeRule.ko) : this.allyBonus ? tf('동료 조합 「{0}」  피해 +15%', this.allyBonus) : null);
+      this.stageIntro(chap ? tf('제{0}장  ·  {1}', this.ch, chap.name) : tf('제{0}장', this.ch), this.def.name, this.routeRule ? tf('길의 규칙  ·  {0}', this.routeRule.ko) : this.allyBonus ? tf('동료 조합 「{0}」  피해 +15%', this.allyBonus) : this.soloBonus ? '단독 행군  ·  금화·경험치 +50%  ·  공격력 +10%' : null);
     }
     GearFx.start(this);   // 🆕 장비 효과
     StageEvents.start(this);   // 🆕 스테이지 안 이야기·목표
@@ -504,7 +513,7 @@ class Game extends Phaser.Scene {
     const cam = this.cameras.main, dt = this.dtv || 16, on = Settings.d.autoFade !== false;
     const ak = BTN_ALPHAS[Settings.d.btnAlpha ?? 1] || 1;
     const boxes = [];
-    if (on) for (const a of [this.hero, this.ally, ...this.monsters]) {
+    if (on) for (const a of [this.hero, ...this.allies, ...this.monsters]) {
       if (!a || a.dead || !a.rig) continue;
       const hh = a.height || 180, w = Math.max(60, hh * 0.55), x = (a.x - cam.scrollX) * cam.zoom, bot = a.y - (a.z || 0);
       boxes.push([x - w / 2, x + w / 2, bot - hh, bot + 10]);
@@ -763,22 +772,26 @@ class Game extends Phaser.Scene {
       this.skillUi.push({ g, x, y, k });
     });
     if (!this.isTouch) hud.add(this.keyHint = this.add.text(W / 2, H - 14, '이동 WASD · 공격 J · 점프 K · 구르기 L · 가드 I · 각성 O · 스킬 U H · 아이템 1~4 · 일시정지 P', { fontFamily: 'sans-serif', fontSize: 15, color: '#f3e6cc', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 1).setAlpha(0.8));
-    if (this.ally) {
-      const al = this.ally;
+    // ✏️ 2026-12-04 동료 칸: 동료마다 한 줄 (2명이면 두 줄). 어느 칸을 눌러도 명령은 둘 다 같이 바뀐다
+    this.allyUi = this.allies.map((al, i) => {
+      const y0 = 132 + i * 62;
       const ag = this.add.graphics();
-      ag.fillStyle(0x1a0f08, 0.78).fillRoundedRect(16, 132, 300, 56, 12).lineStyle(2, 0x6a9ac8).strokeRoundedRect(16, 132, 300, 56, 12);
+      ag.fillStyle(0x1a0f08, 0.78).fillRoundedRect(16, y0, 300, 56, 12).lineStyle(2, al.fate && al.fate.gold ? 0xffd34d : 0x6a9ac8).strokeRoundedRect(16, y0, 300, 56, 12);
       hud.add(ag);
       const ak = this.textures.exists(al.key + '/head') ? al.key + '/head' : 'warrior/head';
       const acf = CuteHeroes.face(this, al.key);
-      const ai = acf ? this.add.image(46, 160, acf[0], acf[1]) : this.add.image(46, 160, ak); ai.setScale(Math.min(44 / ai.width, 44 / ai.height)); hud.add(ai);
-      hud.add(this.add.text(76, 138, DB.heroes[al.key].name, { fontFamily: 'sans-serif', fontSize: 16, color: '#9ae0ff', fontStyle: 'bold' }));
-      this.allyCmdT = this.add.text(304, 138, '', { fontFamily: 'sans-serif', fontSize: 15, color: '#ffe7a8' }).setOrigin(1, 0);
-      hud.add(this.allyCmdT);
-      const zone = this.add.zone(16, 132, 300, 56).setOrigin(0).setInteractive();
+      const ai = acf ? this.add.image(46, y0 + 28, acf[0], acf[1]) : this.add.image(46, y0 + 28, ak); ai.setScale(Math.min(44 / ai.width, 44 / ai.height)); hud.add(ai);
+      const nm = this.add.text(76, y0 + 6, (al.fate && al.fate.gold ? '★ ' : '') + DB.heroes[al.key].name, { fontFamily: 'sans-serif', fontSize: 16, color: al.fate && al.fate.gold ? '#ffe27a' : '#9ae0ff', fontStyle: 'bold' });
+      if (nm.width > 120) nm.setScale(120 / nm.width);
+      hud.add(nm);
+      const cmdT = this.add.text(304, y0 + 6, '', { fontFamily: 'sans-serif', fontSize: 15, color: '#ffe7a8' }).setOrigin(1, 0);
+      hud.add(cmdT);
+      const zone = this.add.zone(16, y0, 300, 56).setOrigin(0).setInteractive();
       zone.on('pointerdown', () => this.cycleAllyCmd());
       hud.add(zone);
-      this.allyBar = this.add.graphics(); hud.add(this.allyBar);
-    }
+      const bar = this.add.graphics(); hud.add(bar);
+      return { al, y0, cmdT, bar };
+    });
     this.hud = hud;
   }
   drawHud() {
@@ -830,12 +843,11 @@ class Game extends Phaser.Scene {
     }
     this.goldText.setText(String(this.gold));
     if (this.mode === 'rush') { if (!this.rushT) this.rushT = this.add.text(W / 2, 112, '', { fontFamily: 'sans-serif', fontSize: 26, color: '#ffe27a', stroke: '#000', strokeThickness: 5, fontStyle: 'bold' }).setOrigin(0.5).setScrollFactor(0).setDepth(5002); if (!this.won) this.rushT.setText(tf('기록 {0}', fmtTime(this.now))); }
-    if (this.ally) {
-      const al = this.ally;
-      const ab = this.allyBar; ab.clear();
-      ab.fillStyle(0x000000, 0.6).fillRoundedRect(74, 160, 224, 14, 4).fillStyle(0x2a1a10).fillRect(76, 162, 220, 10);
-      ab.fillStyle(al.state === 'down' ? 0x6a5a5a : 0x4aa0e0).fillRect(76, 162, 220 * Phaser.Math.Clamp(al.hp / al.maxHp, 0, 1), 10);
-      this.allyCmdT.setText((this.isTouch ? '' : 'G: ') + ALLY_CMD_KO[this.allyCmd] + (al.state === 'down' ? ' · 쓰러짐' : ''));
+    for (const u of this.allyUi || []) {
+      const al = u.al, ab = u.bar, y = u.y0 + 28; ab.clear();
+      ab.fillStyle(0x000000, 0.6).fillRoundedRect(74, y, 224, 14, 4).fillStyle(0x2a1a10).fillRect(76, y + 2, 220, 10);
+      ab.fillStyle(al.state === 'down' ? 0x6a5a5a : 0x4aa0e0).fillRect(76, y + 2, 220 * Phaser.Math.Clamp(al.hp / al.maxHp, 0, 1), 10);
+      u.cmdT.setText((this.isTouch || u.al.slot ? '' : 'G: ') + ALLY_CMD_KO[this.allyCmd] + (al.state === 'down' ? ' · 쓰러짐' : ''));
     }
   }
   addCombo() {
@@ -1050,6 +1062,7 @@ class Game extends Phaser.Scene {
     if (elem) k *= 1 + st.elemPct / 100;
     if (this.buffs.eclipse > 0) k *= 1.25;
     if (this.allyBonus) k *= 1.15;
+    if (this.soloBonus) k *= 1.1;   // 🆕 2026-12-04 단독 행군
     if (this.rule.heroDmg) k *= this.rule.heroDmg;
     if (m.state === 'down' || m.state === 'hurt' && m.stun > 500) k *= 1 + st.vsDown / 100;
     if (m.z > 0) k *= 1 + st.vsAir / 100;
@@ -1079,7 +1092,7 @@ class Game extends Phaser.Scene {
       const crit = behind || (h === this.hero && this.smokeUntil > this.now) || Math.random() * 100 < this.stats.crit + GearFx.critAdd(this, m) || (a.fin && this.comboN > 0 && this.comboN % 10 === 9);   // ✏️ 2026-11-24 키르 연막탄 동안은 모두 치명타
       let dmg = this.heroDamage(a.dmg * (0.9 + Math.random() * 0.2) * (m.state === 'down' ? 1.4 : 1), m, crit, this.cls.elem);
       if (behind) dmg = Math.round(dmg * (1.3 + this.stats.vsBack / 100));
-      if (h.side === 'ally') dmg = Math.max(1, Math.round(dmg * 0.7));
+      if (h.side === 'ally') dmg = Math.max(1, Math.round(dmg * 0.7 * (h.atkMul || 1)));   // ✏️ 2026-12-04 수레바퀴 장비·금테 = 동료 공격력 +%
       if (!m.takeHit(h, a, dmg)) continue;
       this.afterHeroHit(m, dmg, this.buffs.poison > 0 ? 'poison' : this.cls.elem);
       GearFx.onMelee(this, h, m, a, dmg, crit, behind);
@@ -1223,17 +1236,18 @@ class Game extends Phaser.Scene {
   }
   // 몬스터가 노리는 상대: 주인공 또는 동료 (가까운 쪽, 잠깐씩 유지)
   targetOf(m) {
-    const h = this.hero, al = this.ally;
-    if (!al || al.state === 'down' || al.state === 'getup') return h;
+    const h = this.hero, up = this.allies.filter(al => al.state !== 'down' && al.state !== 'getup');   // ✏️ 2026-12-04 동료 여러 명
+    if (!up.length) return h;
     m.tgtT = (m.tgtT || 0) - 16;
-    if (m.tgt && m.tgtT > 0 && !(m.tgt === al && al.state === 'down')) return m.tgt;
-    const dh = Math.abs(h.x - m.x) + Math.abs(h.y - m.y) * 2, da = Math.abs(al.x - m.x) + Math.abs(al.y - m.y) * 2;
-    m.tgt = da < dh * 0.7 ? al : h; m.tgtT = 2500;
+    if (m.tgt && m.tgtT > 0 && (m.tgt === h || up.includes(m.tgt))) return m.tgt;
+    const dist = a => Math.abs(a.x - m.x) + Math.abs(a.y - m.y) * 2;
+    let best = h, bd = dist(h) * 0.7;
+    for (const al of up) { const d = dist(al); if (d < bd) { bd = d; best = al; } }
+    m.tgt = best; m.tgtT = 2500;
     return m.tgt;
   }
   enemyMelee(m, a) {
-    const al = this.ally;
-    if (al && al.state !== 'down' && !m.hitSet.has(al)) {
+    for (const al of this.allies) if (al.state !== 'down' && !m.hitSet.has(al)) {
       const rel = (al.x - m.x) * m.face;
       if (rel >= a.reach[0] - 10 && rel <= a.reach[1] && Math.abs(al.y - m.y) <= a.dz) { m.hitSet.add(al); al.takeHit(m, a.dmg, a.type, Math.sign(al.x - m.x) || 1); }
     }
@@ -1335,8 +1349,7 @@ class Game extends Phaser.Scene {
   areaHit(src, x, y, rx, ry, dmg, type) {
     const h = this.hero;
     if (Math.abs(h.x - x) < rx && Math.abs(h.y - y) < ry && h.z < 90) this.resolveHeroHit(src, dmg, type, src.x, src.y);
-    const al = this.ally;
-    if (al && Math.abs(al.x - x) < rx && Math.abs(al.y - y) < ry) al.takeHit(src, dmg, type === 'crit' ? 'heavy' : type, Math.sign(al.x - x) || 1);
+    for (const al of this.allies) if (Math.abs(al.x - x) < rx && Math.abs(al.y - y) < ry) al.takeHit(src, dmg, type === 'crit' ? 'heavy' : type, Math.sign(al.x - x) || 1);
   }
   // 주인공 쪽 범위 공격 (스킬·아이템)
   heroArea(x, y, rx, ry, base, o = {}) {
@@ -1420,8 +1433,9 @@ class Game extends Phaser.Scene {
       if (p.spin && !p.mine) p.img.angle += 720 * s;
       p.sh.setPosition(p.x, p.y);
       if (p.mine) this.updateHeroProj(p, dt);
-      else if (this.ally && this.ally.state !== 'down' && Math.abs(p.x - this.ally.x) < 40 && Math.abs(p.y - this.ally.y) < 24) {
-        if (this.ally.takeHit(p.src, p.dmg, 'light', Math.sign(p.vx)) === 'hit') p.life = 0;
+      else if (this.allies.some(al => al.state !== 'down' && Math.abs(p.x - al.x) < 40 && Math.abs(p.y - al.y) < 24)) {
+        const al = this.allies.find(al => al.state !== 'down' && Math.abs(p.x - al.x) < 40 && Math.abs(p.y - al.y) < 24);
+        if (al.takeHit(p.src, p.dmg, 'light', Math.sign(p.vx)) === 'hit') p.life = 0;
       } else if (Math.abs(p.x - h.x) < 40 && Math.abs(p.y - h.y) < 24 && h.z < p.z + 40 && h.z + 200 > p.z) {
         const hit = this.resolveHeroHit(p.src, p.dmg, 'light', p.x - Math.sign(p.vx), p.y);
         if (hit && p.key === 'orb') SFX.orbHit(p.x - this.cameras.main.scrollX);
@@ -1569,7 +1583,7 @@ class Game extends Phaser.Scene {
       SFX.heal(); SFX.ui('use_scroll');
       const v = Math.round(h.maxHp * 0.3 * (1 + this.stats.healPct / 100)); h.hp = Math.min(h.maxHp, h.hp + v);
       this.floatText(h.x, h.y - 240, '+' + v, '#8f8', 34);
-      if (this.ally && !this.ally.dead && this.ally.state !== 'down') { this.ally.hp = Math.min(this.ally.maxHp, this.ally.hp + Math.round(this.ally.maxHp * 0.3)); this.floatText(this.ally.x, this.ally.y - 220, '+회복', '#8f8', 26); }
+      for (const al of this.allies) if (!al.dead && al.state !== 'down') { al.hp = Math.min(al.maxHp, al.hp + Math.round(al.maxHp * 0.3)); this.floatText(al.x, al.y - 220, '+회복', '#8f8', 26); }
       this.fx('levelup_burst', h.x, h.y - 100, { s: 0.45, dur: 600, tint: 0x80ff80, depth: h.y + 1001 });
       return true;
     }
@@ -2004,7 +2018,7 @@ class Game extends Phaser.Scene {
           this.floatText(h.x, h.y - 250, '+' + v, '#8f8', 32);
           this.fx(fx.fx, h.x, h.y - 60, { s: 0.5, dur: 600, depth: h.y + 1001 });
           if (fx.wave) { this.heroArea(h.x, h.y, 220, 90, fx.wave, { elem: 'holy', kb: 200 }); for (const k of ['poisonT', 'burnT', 'slowT', 'freezeT']) h[k] = 0; }   // ✏️ 상태이상 해제
-          const al = this.ally; if (al && al.hp > 0 && al.state !== 'down') { al.hp = Math.min(al.maxHp, al.hp + Math.round(al.maxHp * fx.pct)); this.fx(fx.fx, al.x, al.y - 60, { s: 0.4, dur: 500, depth: al.y + 1001 }); }   // 🆕 동료도 회복
+          for (const al of this.allies) if (al.hp > 0 && al.state !== 'down') { al.hp = Math.min(al.maxHp, al.hp + Math.round(al.maxHp * fx.pct)); this.fx(fx.fx, al.x, al.y - 60, { s: 0.4, dur: 500, depth: al.y + 1001 }); }   // 🆕 동료도 회복
         } else if (t === 'shield') {
           this.buffs.shield = fx.ms; this.shieldRed = fx.red; this.shieldReflect = !!fx.reflect;
           this.fx(fx.fx || 'guard_flash', h.x, h.y - 100, { s: 0.5, dur: 600, depth: h.y + 1001 });
@@ -2404,6 +2418,9 @@ class Game extends Phaser.Scene {
     this.pickups = [];
     if (this.hintUi && this.hintUi.scene) { this.hintUi.destroy(); this.hintUi = null; }
     if (this.keyHint) this.keyHint.setVisible(false);   // ✏️ 2026-11-26 결과 화면 버튼 사이로 비치던 조작 안내   // ✏️ 2026-11-24 결과 화면에 첫 안내 상자가 남지 않게
+    // 🆕 2026-12-04 운명의 수레바퀴: 이기면 그 판의 결과를 지운다 (다음엔 새로 돌림) · 꽝꽝꽝 단독 행군 = 금화·경험치 +50%
+    if (win && !this.cfg.ret && this.cfg.fate && typeof FateSlot !== 'undefined' && !this.tower) FateSlot.clear(s, this.cfg.fate.key);
+    if (win && this.soloBonus) { this.gold = Math.round(this.gold * 1.5); this.expGain = Math.round(this.expGain * 1.5); }
     if (this.cfg.ret && typeof HiddenRoute !== 'undefined') return HiddenRoute.roomResult(this, win);   // 🆕 2026-11-25 중간에 들어온 숨은 방
     if (this.tower) return this.towerResult(win);
     if (this.mode === 'daily' || this.mode === 'rush') return this.challengeResult(win);
@@ -2638,7 +2655,7 @@ class Game extends Phaser.Scene {
     c.add(UI.text(this, W / 2, 440, tf('다음: {0}{1}', next.name, next.rule ? '  ·  ' + towerRuleShort(next.rule) : ''), 22, '#d8c8ff').setOrigin(0.5));
     c.add(UI.text(this, W / 2, 476, '체력은 이어지고, 층을 오를 때마다 25% 회복해요', 17, '#c8b8a0').setOrigin(0.5));
     const hp = Math.min(this.hero.maxHp, this.hero.hp + this.hero.maxHp * (s.eq && Object.values(s.eq).filter(id => (itemById(s, id) || {}).set === '순례자의 증표').length >= 2 ? 0.35 : 0.25));
-    const up = () => { SFX.music(null, { fade: 0.3 }); this.scene.restart({ stage: 'tower', ch: next.chScale, node: 'tower', def: next, hp, seed: this.cfg.seed }); };
+    const up = () => { SFX.music(null, { fade: 0.3 }); this.scene.restart({ stage: 'tower', ch: next.chScale, node: 'tower', def: next, hp, seed: this.cfg.seed, fate: this.cfg.fate }); };   // ✏️ 2026-12-04 수레바퀴 동료는 탑을 내려갈 때까지 같이 };
     c.add(UI.button(this, W / 2 + 170, 560, '다음 층 ▶', up, { w: 300, col: 0x4a2a7a }));
     c.add(UI.button(this, W / 2 - 170, 560, '탑에서 나가기', () => this.scene.start('towergate'), { w: 280, col: 0x3a2a1a }));
     c.each(o => o.setScrollFactor && o.setScrollFactor(0));
@@ -2758,11 +2775,10 @@ class Game extends Phaser.Scene {
     }
   }
   cycleAllyCmd() {
-    if (!this.ally) return;
+    if (!this.allies.length) return;
     this.allyCmd = ALLY_CMDS[(ALLY_CMDS.indexOf(this.allyCmd) + 1) % ALLY_CMDS.length];
     this.save.allyCmd = this.allyCmd; Save.write();
-    this.floatText(this.ally.x, this.ally.y - this.ally.height - 30, ALLY_CMD_KO[this.allyCmd], '#9ae0ff', 26);
-    this.ally.tgt = null; this.ally.retarget = 0;
+    for (const al of this.allies) { this.floatText(al.x, al.y - al.height - 30, ALLY_CMD_KO[this.allyCmd], '#9ae0ff', 26); al.tgt = null; al.retarget = 0; }
   }
   // ---------------- 갱신 ----------------
   update(time, rawDt) {
@@ -2781,7 +2797,7 @@ class Game extends Phaser.Scene {
     if (this.cine) {
       this.hero.update(dt, { x: 0, y: 0, guard: false, itemN: 0 });
       this.hero.draw(dt, false);
-      if (this.ally) this.ally.draw(dt, false);
+      for (const al of this.allies) al.draw(dt, false);
       for (const m of this.monsters) if (!m.dead) m.draw(dt, true);
       StageEvents.cineUpdate(this, dt);
       const cam = this.cameras.main;
@@ -2796,7 +2812,7 @@ class Game extends Phaser.Scene {
       this.hitstop -= rawDt;
       for (const m of this.monsters) if (!m.dead || m.state === 'dying') m.draw(dt, true);
       this.hero.draw(dt, true);
-      if (this.ally) this.ally.draw(dt, true);
+      for (const al of this.allies) al.draw(dt, true);
       if (inp.atkP) this.hero.buffer = 260;
       this.drawHud();
       return;
@@ -2805,12 +2821,12 @@ class Game extends Phaser.Scene {
     const hdt = dt * this.heroHaste();
     if (this.buffs.awk > 0) this.hero.awk = 0;
     this.hero.update(hdt, inp);
-    if (this.ally) this.ally.update(dt);
+    for (const al of this.allies) al.update(dt);
     if (typeof Summons !== 'undefined' && this.summons.length + this.auras.length) Summons.update(this, dt);   // 🆕 2026-11-22 소환체
     for (const m of this.monsters) if (!m.dead) m.update(dt);
     this.hero.draw(hdt, false);
     this.updateAwakenAura(dt);
-    if (this.ally) this.ally.draw(dt, false);
+    for (const al of this.allies) al.draw(dt, false);
     for (const m of this.monsters) if (!m.dead) m.draw(dt, false);
     this.monsters = this.monsters.filter(m => !m.dead);
     for (const m of this.monsters) if (m.shake > 0) m.shake -= dt;

@@ -85,8 +85,7 @@ const BossUlt = {
       for (let i = 0; i < 7; i++) { const x = cx + 90 + i * (W - 180) / 6; sc.fx('impact_ring', x, FLOOR_TOP + 90 + (i % 2) * 90, { s: 0.9, dur: 600, depth: FLOOR_TOP, flat: true }); sc.fx('dust_land', x, FLOOR_BOT - 40, { s: 0.7, dur: 600, depth: FLOOR_BOT }); }
       const h = sc.hero, inSafe = ((h.x - u.sx) / u.RX) ** 2 + ((h.y - u.sy) / u.RY) ** 2 <= 1;
       if (!inSafe && h.z < 140) sc.resolveHeroHit(m, Math.round(h.maxHp * 0.38), 'crit', m.x, m.y);
-      const al = sc.ally;
-      if (al && !(((al.x - u.sx) / u.RX) ** 2 + ((al.y - u.sy) / u.RY) ** 2 <= 1)) al.takeHit(m, Math.round(m.def.dmg * 1.6), 'heavy', Math.sign(al.x - m.x) || 1);
+      for (const al of sc.allies || []) if (!(((al.x - u.sx) / u.RX) ** 2 + ((al.y - u.sy) / u.RY) ** 2 <= 1)) al.takeHit(m, Math.round(m.def.dmg * 1.6), 'heavy', Math.sign(al.x - m.x) || 1);
       sc.tweens.add({ targets: u.dim, fillAlpha: 0, duration: 400 });
       sc.tweens.add({ targets: u.safeT, alpha: 0, duration: 200 });
       u.top.clear();

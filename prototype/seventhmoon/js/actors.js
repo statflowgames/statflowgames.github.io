@@ -1162,7 +1162,7 @@ class Monster extends Actor {
       this.vx = sp.dir * (this.def.speed * 6 + 300); this.vy = 0;
       this.x += this.vx * s;
       if (!this.hitSet.has(h) && Math.abs(h.x - this.x) < 90 && Math.abs(h.y - this.y) < 50 && h.z < 100) { this.hitSet.add(h); sc.resolveHeroHit(this, Math.round(this.def.dmg * 0.9), 'heavy', this.x, this.y); }
-      if (sc.ally && !this.hitSet.has(sc.ally) && Math.abs(sc.ally.x - this.x) < 90 && Math.abs(sc.ally.y - this.y) < 50) { this.hitSet.add(sc.ally); sc.ally.takeHit(this, this.def.dmg, 'heavy', sp.dir); }
+      for (const al of sc.allies || []) if (!this.hitSet.has(al) && Math.abs(al.x - this.x) < 90 && Math.abs(al.y - this.y) < 50) { this.hitSet.add(al); al.takeHit(this, this.def.dmg, 'heavy', sp.dir); }
       if (Math.random() < 0.3) sc.fx('dust_run', this.x - sp.dir * 60, this.y, { s: 0.35, dur: 300, depth: this.y - 1 });
       const b = sc.bounds;
       if (this.x < b.l + 60 || this.x > b.r - 60 || this.st > wind + 1600) { this.x = Phaser.Math.Clamp(this.x, b.l + 60, b.r - 60); sc.cameras.main.shake(200, 0.01); SFX.smash(this.px); end(1400); }

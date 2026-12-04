@@ -83,6 +83,7 @@ if (typeof MON_RIGS !== 'undefined') Object.assign(MON_RIGS, {
 if (typeof MONDEF !== 'undefined' && MONDEF.grunt) MONDEF.gold_goblin = { ...MONDEF.grunt, ko: '황금 고블린', rig: 'grunt', gold: [0, 0], face: null };
 
 const HiddenRoute = {
+  allyHpAt(v, i) { return Array.isArray(v) ? (v[i] ?? null) : i === 0 && typeof v === 'number' ? v : null; },   // 🆕 2026-12-04 동료 체력 (예전 저장은 숫자 하나)
   of(ch) { return HIDDEN[ch] || null; },
   stageOf(ch) { return `c${ch}_s2`; },
   // 입구 임시 그림 (진짜 그림 hidden/c<장>_closed·_open 이 오면 그것을 쓴다)
@@ -197,13 +198,13 @@ const HiddenRoute = {
   enter(sc, c, cfg) {
     if (sc.entering) return; sc.entering = true;
     const ch = sc.cfg.ch, p = sc.hiddenProp, h = sc.hero;
-    const go = () => sc.scene.start('game', cfg || { stage: `c${ch}_h`, ch, node: 'hidden', from: sc.cfg.stage });
+    const go = () => sc.scene.start('game', cfg || { stage: `c${ch}_h`, ch, node: 'hidden', from: sc.cfg.stage, fate: sc.cfg.fate });   // ✏️ 2026-12-04 수레바퀴 동료도 같이
     if (p && p.prompt) p.prompt.setVisible(false);
     if (c && c.scene) c.destroy();
     if (!p || !h || (typeof Settings !== 'undefined' && Settings.d && Settings.d.cine === false) || (typeof Q !== 'undefined' && Q.has('nocine'))) { sc.cameras.main.fadeOut(250); sc.time.delayedCall(260, go); return; }
     if (typeof Cinema !== 'undefined') Cinema.hideUi(sc);
     SFX.go && SFX.go();
-    const base = h.sc, al = sc.ally, k = { walk: 0, fade: 0 };
+    const base = h.sc, als = sc.allies || [], k = { walk: 0, fade: 0 };
     h.state = 'enterHidden'; h.st = 0; h.invuln = 0; h.setHead(null);
     h.face = Math.sign(p.x - h.x) || 1;
     const tx = p.x - h.face * 6, ty = p.y + 16, dist = Math.hypot(tx - h.x, ty - h.y);
@@ -217,7 +218,7 @@ const HiddenRoute = {
       if (f > 0) { const cc = Phaser.Display.Color.Interpolate.ColorWithColor(white, dark, 100, Math.min(100, f * 180)); h.rig.setTintAll(Phaser.Display.Color.GetColor(cc.r, cc.g, cc.b)); }
       h.rig.c.setAlpha(Math.max(0, 1 - Math.max(0, f - 0.5) / 0.5));
       if (h.shadow) h.shadow.setAlpha(0.35 * (1 - f));
-      if (al && al.rig && al.rig.c) al.rig.c.setAlpha(Math.max(0, 1 - k.walk * 1.5));
+      for (const al of als) if (al.rig && al.rig.c) al.rig.c.setAlpha(Math.max(0, 1 - k.walk * 1.5));
     };
     sc.events.on('postupdate', paint);
     sc.events.once('shutdown', () => sc.events.off('postupdate', paint));
@@ -260,19 +261,19 @@ const HiddenRoute = {
     const h = sc.hero, p = sc.hiddenProp, ch = sc.cfg.ch;
     const ret = { cfg: { ...sc.cfg }, waveIdx: sc.waveIdx, now: sc.now, gold: sc.gold, expGain: sc.expGain, loot: sc.loot,
       dmgTaken: sc.dmgTaken, maxCombo: sc.maxCombo, featherUsed: sc.featherUsed, reviveUsed: sc.reviveUsed,
-      hp: h.hp, awk: h.awk, sta: h.sta, allyHp: sc.ally ? sc.ally.hp : null,
+      hp: h.hp, awk: h.awk, sta: h.sta, allyHp: (sc.allies || []).map(al => al.hp),   // ✏️ 2026-12-04 동료 여러 명 → 배열
       sev: sc.sev ? { state: sc.sev.state, got: sc.sev.got } : null,
       goldGob: sc.goldGob ? (sc.goldGob.done || sc.goldGob.m ? 'done' : sc.goldGob.wave) : null, px: p.x, py: p.y };
     this.collect(sc, ret);
     delete ret.cfg.back; delete ret.cfg.ret;
     Save.write();
-    this.enter(sc, null, { stage: `c${ch}_h`, ch, node: 'hidden', from: sc.cfg.stage, ret, hp: Math.max(1, Math.round(h.hp)), awk: h.awk });
+    this.enter(sc, null, { stage: `c${ch}_h`, ch, node: 'hidden', from: sc.cfg.stage, fate: sc.cfg.fate, ret, hp: Math.max(1, Math.round(h.hp)), awk: h.awk });
   },
   // Game.create 끝에서
   onCreate(sc) {
     const C = sc.cfg;
     if (C.ret && C.awk !== undefined) sc.hero.awk = C.awk;
-    if (C.ret && C.ret.allyHp === 0 && sc.ally) sc.ally.knockOut(true);   // 🆕 2026-11-28 쓰러진 동료는 숨은 길에서도 쓰러진 채
+    if (C.ret) (sc.allies || []).forEach((al, i) => { if (HiddenRoute.allyHpAt(C.ret.allyHp, i) === 0) al.knockOut(true); });   // 🆕 2026-11-28 쓰러진 동료는 숨은 길에서도 쓰러진 채
     if (C.back) this.restore(sc, C.back);
   },
   restore(sc, b) {
@@ -291,7 +292,7 @@ const HiddenRoute = {
     if (p && p.sign) p.sign.setText('◆ 숨은 길 정복');
     // 입구에서 걸어 나온다 (들어갈 때의 거꾸로: 그림자 → 밝아지며 앞으로)
     h.x = b.px; h.y = b.py + 6; h.face = 1;
-    if (sc.ally) { sc.ally.x = b.px - 90; sc.ally.y = b.py + 40; if (b.allyHp != null) sc.ally.hp = b.allyHp; if (b.allyHp === 0) sc.ally.knockOut(true); }
+    (sc.allies || []).forEach((al, i) => { al.x = b.px - 90 - i * 50; al.y = b.py + 40 - i * 60; const v = HiddenRoute.allyHpAt(b.allyHp, i); if (v != null) al.hp = v; if (v === 0) al.knockOut(true); });
     sc.cameras.main.scrollX = Phaser.Math.Clamp(h.x - W * 0.42, 0, STAGE_W - W);
     const base = h.rig.def.scale, k = { f: 1 };
     h.rig.def.scale = base * 0.84; h.state = 'enterHidden'; h.st = 0; h.play('walk', 0); h.vx = 140;
@@ -320,7 +321,7 @@ const HiddenRoute = {
     const room = { gold: 0, loot: [] };
     this.collect(sc, room);
     const got = [...sc.loot, ...room.loot];
-    const back = { ...ret, allyHp: sc.ally ? Math.round(sc.ally.hp) : ret.allyHp, gold: ret.gold + sc.gold + room.gold, expGain: ret.expGain + Math.round(sc.expGain * (win ? 1 : 0.5)), loot: [...ret.loot, ...got] };
+    const back = { ...ret, allyHp: (sc.allies || []).length ? sc.allies.map(al => Math.round(al.hp)) : ret.allyHp, gold: ret.gold + sc.gold + room.gold, expGain: ret.expGain + Math.round(sc.expGain * (win ? 1 : 0.5)), loot: [...ret.loot, ...got] };
     let msg;
     if (win) {
       const reward = [];
@@ -329,7 +330,7 @@ const HiddenRoute = {
       back.hp = h.hp; back.awk = h.awk;
     } else {
       back.hp = Math.round(h.maxHp * 0.35); back.awk = 0;
-      msg = sc.ally ? '숨은 길에서 쓰러졌다… 동료가 입구 밖으로 끌어냈다' : '숨은 길에서 쓰러졌다… 정신을 차려 보니 입구 밖이었다';
+      msg = (sc.allies || []).length ? '숨은 길에서 쓰러졌다… 동료가 입구 밖으로 끌어냈다' : '숨은 길에서 쓰러졌다… 정신을 차려 보니 입구 밖이었다';
     }
     Save.write();
     const c = sc.add.container(0, 0).setScrollFactor(0).setDepth(9000);

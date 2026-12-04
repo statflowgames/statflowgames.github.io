@@ -285,7 +285,7 @@ function applyGive(g) {
   if (g.item) { const rar = { uncommon: 1, rare: 2, epic: 3, legend: 4 }[g.item] ?? 2; const it = makeItem(s, { cls: s.hero, slot: ['weapon', 'offhand', 'head', 'body'][Math.floor(Math.random() * 4)], tier: Math.min(3, Math.floor((s.ch - 1) / 2)), rar }); out.push(tf('{0} 장비 「{1}」', RARITY[rar].ko, it.name)); }
   if (g.gear) { const it = makeStoryGear(s, g.gear); if (it) { out.push(tf('{0} 장비 「{1}」', RARITY[it.rar].ko, it.name)); out.items = [...(out.items || []), it]; } }   // ✏️ 2026-11-23 out.items → 획득 카드   // 🆕 이야기 고유 장비
   if (g.mats) for (const [k, n] of Object.entries(g.mats)) { s.mats[k] = (s.mats[k] || 0) + n; out.push(`${MATS[k]} +${n}`); }
-  if (g.unlock && !s.unlocked[g.unlock]) { s.unlocked[g.unlock] = true; addGlobalUnlock(g.unlock); out.push(tf('새 직업 해금: {0}', DB.heroes[g.unlock].ko), '동료로 데려가거나 새 게임에서 고를 수 있어요'); }   // ✏️ 2026-11-28 직업 고정
+  if (g.unlock && !s.unlocked[g.unlock]) { s.unlocked[g.unlock] = true; addGlobalUnlock(g.unlock); out.push(tf('새 직업 해금: {0}', DB.heroes[g.unlock].ko), '운명의 수레바퀴에 동료로 나오고, 새 게임에서 고를 수 있어요'); }   // ✏️ 2026-11-28 직업 고정 · ✏️ 2026-12-04 수레바퀴
   if (g.flag) s.flags[g.flag] = true;
   if (g.lise) s.lise += g.lise;
   Save.write();
