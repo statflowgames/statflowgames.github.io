@@ -1152,17 +1152,24 @@ class Smithy extends MenuBase {
       UI.text(this, 330, 660, `${this.page + 1}/${pages}`, 20, '#fff').setOrigin(0.5);
       UI.button(this, 420, 660, '▶', () => { this.page = (this.page + 1) % pages; this.draw(); }, { w: 70, h: 44, size: 22, col: 0x3a2a1a });
     }
-    UI.button(this, 640, 660, '일반 모두 분해', () => {   // ✏️ 고급은 조합 재료라 남긴다 · 잠근 장비 제외
+    UI.button(this, 575, 660, '일반 모두 분해', () => {   // ✏️ 고급은 조합 재료라 남긴다 · 잠근 장비 제외   // ✏️ 2026-12-05 판매 버튼 자리 (300 → 210)
       let n = 0;
       for (const it of [...s.bag]) if (it.rar === 0 && !eqIds.includes(it.id) && !it.lock && !it.story && dismantle(s, it)) n++;
       UI.toast(this, n ? tf('{0}개를 분해했어요', n) : '분해할 장비가 없어요'); this.sel = null; Save.write(); this.draw();
-    }, { w: 300, h: 50, size: 20, col: 0x4a2a14 });
+    }, { w: 210, h: 50, size: 20, col: 0x4a2a14 });
+    // 🆕 2026-12-05 일반 모두 판매 (상점 값의 1/5)
+    UI.button(this, 800, 660, '일반 모두 판매', () => {
+      let n = 0, g = 0;
+      for (const it of [...s.bag]) if (it.rar === 0 && !eqIds.includes(it.id) && !it.lock && !it.story) { const r = sellItem(s, it); if (r) { n++; g += r; } }
+      if (n) SFX.coin();
+      UI.toast(this, n ? tf('{0}개를 팔았어요 · 금화 +{1}', n, g) : '팔 장비가 없어요', n ? '#ffd34d' : undefined); this.sel = null; Save.write(); this.draw();
+    }, { w: 210, h: 50, size: 20, col: 0x4a3a14 });
     UI.panel(this, 700, 110, 520, 520, { alpha: 0.6, line: 0x7a5a30 });
     const it = this.sel && s.bag.includes(this.sel) ? this.sel : null;
     if (!it) { UI.fit(UI.text(this, 960, 360, '손볼 장비를 고르게.\n강화는 실패해도 부서지지 않아.', 22, '#c8b8a0', { align: 'center' }).setOrigin(0.5), 470, 0.5); return; }   // ✏️ 2026-11-28 다국어
     let { y, objs } = this.itemDetail(it, 728, 130, 462);   // ✏️ 2026-11-26 그림 칸 테두리 안쪽으로
     // ✏️ 2026-11-26 옵션 3개짜리(신화 등)는 재설정 줄이 칸 아래로 나갔다 → 아래 줄 자리를 먼저 잡고, 모자라면 위 설명을 줄인다
-    const rowsH = it.aff.length ? 96 + (it.aff.length - 1) * 42 + 24 : 70, lim = 612 - rowsH - 10;
+    const rowsH = it.aff.length ? 96 + (it.aff.length - 1) * 42 + 24 : 70, lim = Math.min(612 - rowsH - 10, 450);   // ✏️ 2026-12-05 오른쪽 아래 판매·분해 두 버튼 자리 (강화 버튼이 내려와 겹치지 않게)
     if (y > lim) { const k = (lim - 130) / (y - 130); for (const o of objs) { o.setScale(k); o.y = 130 + (o.y - 130) * k; } y = lim; }
     // 강화
     const c = enhanceCost(it, Save.data), rate = enhanceRate(it);
@@ -1190,9 +1197,14 @@ class Smithy extends MenuBase {
       UI.fitBox(UI.text(this, 860, yy + 106 + k * 42, affText(a), 16, '#9ae0ff', { wrap: 170, ls: 2 }).setOrigin(0, 0.5), 40, 0.5);   // ✏️ 2026-11-28 다국어: 두 줄까지   // ✏️ 2026-11-22 안내 줄과 겹치지 않게 아래로
     });
     if (it.aff.length) UI.fit(UI.text(this, 720, yy + 62, tf('옵션 하나 재설정: 금화 {0}, {1} {2}', rc.gold, MATS[rc.mat], rc.cnt), 16, '#c8b8a0'), 476, 0.45);   // ✏️ 2026-11-28 다국어
-    // 분해
-    if (it.story) UI.text(this, 1110, 590, '이야기 장비는\n분해할 수 없어요', 15, '#c8b8a0', { align: 'center' }).setOrigin(0.5);
-    else if (!eqIds.includes(it.id) && !it.lock) UI.button(this, 1110, 590, '분해', () => {
+    // 분해 · 🆕 2026-12-05 판매 (분해 위)
+    if (it.story) UI.text(this, 1110, 570, '이야기 장비는\n팔거나 분해할 수 없어요', 15, '#c8b8a0', { align: 'center' }).setOrigin(0.5);
+    else if (!eqIds.includes(it.id) && !it.lock) UI.button(this, 1110, 538, tf('판매 · 금화 {0}', sellPrice(it, s)), () => {
+      const g = sellItem(s, it);
+      if (g) { UI.toast(this, tf('금화 +{0}', g), '#ffd34d'); SFX.coin(); }
+      this.sel = null; Save.write(); this.draw();
+    }, { w: 150, h: 44, size: 17, col: 0x4a3a14 });
+    if (!it.story && !eqIds.includes(it.id) && !it.lock) UI.button(this, 1110, 590, '분해', () => {
       const r = dismantle(s, it);
       if (r) { UI.toast(this, `${MATS[r.m]} +${r.n}`, '#d8c8ff'); SFX.brk(640); }
       this.sel = null; Save.write(); this.draw();
@@ -1412,7 +1424,7 @@ class Shop extends MenuBase {
   }
   // ✏️ 2026-11-22 가격 = 그 장 스테이지 한 판 수입(대략 350 × 장 보정) × 등급 배율. 일반 ≈ 1판, 고급 ≈ 3.5판
   stageIncome() { return stageIncome(Save.data.ch); }   // ✏️ 2026-11-22 2부는 실제 수입 표
-  price(it) { return Math.round(this.stageIncome() * [1, 3.5, 9, 20, 60, 40][it.rar] / 10) * 10; }
+  price(it) { return shopPrice(it, Save.data); }   // ✏️ 2026-12-05 판매 값(1/5)과 같은 식을 쓰려고 save.js shopPrice로 옮김
   shopTier() { return Math.min(3, Math.floor((Save.data.ch - 1) / 2)); }
   // 늘 파는 장비 미리보기 (가방에 넣지 않는 가짜 아이템)
   preview(slot, rar) {

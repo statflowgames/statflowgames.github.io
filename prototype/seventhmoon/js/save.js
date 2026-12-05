@@ -544,7 +544,10 @@ function tryFuse(s, a, b, steps = 0) {
   s.bag = s.bag.filter(x => !lost.includes(x));
   return { r: 'fail', lost, refund, down };
 }
-function matOf(it) { return it.rar >= 4 ? 'abyss' : ['low', 'low', 'mid', 'high'][it.tier]; }
+// ✏️ 2026-12-05 분해 마석은 희귀도로만 정한다 (사용자: '일반은 하급 마석이 맞다 · 난이도 따라 바뀔 필요 없다')
+//   전에는 장비 단계(장·난이도)로 정해서 2부·어려움에선 일반 장비도 상급 마석이 나왔다
+//   일반·고급 → 하급 · 희귀 → 중급 · 영웅 → 상급 · 전설·세트 → 심연 (개수는 그대로: 1 + 희귀도 + 강화/2)
+function matOf(it) { return it.rar >= 4 ? 'abyss' : ['low', 'low', 'mid', 'high'][it.rar]; }
 // ✏️ 2026-11-22 강화비는 지금 장의 한 판 값을 따라간다 (1장은 예전과 거의 같고, 2부에서 +10까지면 몇 판 분량)
 function enhanceCost(it, s) {
   const n = it.plus + 1, ch = (s || (typeof Save !== 'undefined' && Save.data) || {}).ch || 1;
@@ -565,6 +568,18 @@ function dismantle(s, it) {
   s.mats[m] = (s.mats[m] || 0) + n;
   s.bag = s.bag.filter(x => x !== it);
   return { m, n };
+}
+// 🆕 2026-12-05 판매 (사용자: '상점 가격의 1/5로 단순하게'). 분해와 같은 장비만 팔 수 있다 (낀 장비·잠금·이야기 장비 X)
+//   상점 값 = 지금 장 한 판 수입 × 희귀도 배율 (상점 화면과 같은 식)
+const SHOP_RAR_MUL = [1, 3.5, 9, 20, 60, 40];
+function shopPrice(it, s) { return Math.round(stageIncome((s || Save.data).ch) * (SHOP_RAR_MUL[it.rar] || 60) / 10) * 10; }
+function sellPrice(it, s) { return Math.max(10, Math.round(shopPrice(it, s) / 5 / 10) * 10); }
+function sellItem(s, it) {
+  if (wornIds(s).has(it.id) || it.lock || it.story) return null;
+  const g = sellPrice(it, s);
+  s.gold += g;
+  s.bag = s.bag.filter(x => x !== it);
+  return g;
 }
 function rerollCost(it, s) { const ch = (s || (typeof Save !== 'undefined' && Save.data) || {}).ch || 1; return { mat: it.rar >= 4 ? 'abyss' : 'mid', cnt: 1, gold: Math.max(60, Math.round(stageIncome(ch) * 0.17 / 10) * 10) }; }   // ✏️ 장에 따라
 function reroll(s, it, k) {
