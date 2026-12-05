@@ -135,61 +135,69 @@ function heroRig(key) {
 // ---------------------------------------------------------------------------
 // 액티브 스킬 효과 표 (skills.md 이름 → 일반 효과). 하르반 3종은 game.js에 따로 있다.
 // t: proj | area | line | buff | heal | shield | blink | aura | freeze | mark | zone | delayed
+// ✏️ 2026-12-05 스킬 다듬기 (사용자: '효과가 별로 없다', '계속 쓸 수 있다'): 3~5초 스킬이 막타와 비슷한 피해라 '두 번째 공격 버튼' 같았다
+//   → tier 'q' = 빠른 기술 (6초 안팎, 막타의 1.3~1.6배, 두 칸 중 한 칸만) · 표시 없음 = 보통 (8~11초) · 'b' = 큰 기술 (13초~, 막타의 3~5배)
+//   맞힐 때 손맛·소리·큰 숫자는 js/skill-feel.js
+// ✏️ 2026-12-05 (2차, 사용자: '단계별로 있으니 뒤로 갈수록 좋아야') 갈래마다 뒤 단계가 앞 단계보다 세게:
+//   회전 방패(빠른→보통) · 뇌운↔천둥창 · 심판의 망치↔백월의 선고 (끝 단계가 큰 기술) · 정화의 물결 · 독사의 송곳니(큰 기술) · 늑대 정령↔대지의 분노
+// ✏️ 2026-12-05 (3차, 영웅 간 균형: 게임에서 잰 1초당 피해) 너무 센 것 줄임: 대지의 분노 20→12 · 독안개 폭탄 12→6 · 뇌운 20→11 · 늑대 정령 16→11 · 저격 170→150 · 화염구 48→42
+//   끝 단계 올림: 천둥창 80→120 · 백월의 선고 90→110 (심판의 망치 95→85). 여러 번 베는 스킬은 마지막 타만 밀어냄(game.js)
+//   갈래 순서 맞춤: 불꽃 회오리 22→45 · 화염구 →38 · 회전 방패 72→88 · 늑대 정령 →9 · 핏빛 회오리 26→32
 // ---------------------------------------------------------------------------
 const SKILL_FX = {
   // 하르반
   '방패 반사': { t: 'shield', ms: 2000, red: 0.6, cd: 10000, reflect: true },
-  '회전 방패': { t: 'proj', img: 'warrior/shield_0', dmg: 34, pierce: true, sc: 0.7, spin: true, cd: 7000 },
-  '산 가르기': { t: 'area', at: 140, r: 130, dmg: 62, fx: 'impact_ring', poise: 40, cd: 12000 },
-  '군기 꽂기': { t: 'aura', ms: 7000, tick: 1000, heal: 0.03, def: 0.25, fx: 'holy_ring', cd: 20000 },
+  '회전 방패': { t: 'proj', img: 'warrior/shield_0', dmg: 88, pierce: true, sc: 0.7, spin: true, cd: 8000 },
+  '산 가르기': { t: 'area', at: 140, r: 160, dmg: 120, fx: 'impact_ring', poise: 60, cd: 14000, tier: 'b' },
+  '군기 꽂기': { t: 'aura', ms: 7000, tick: 1000, heal: 0.03, def: 0.25, fx: 'holy_ring', cd: 20000, tier: 'b' },
   // 미라엘
-  '화염구': { t: 'proj', img: 'mage/crystal_fire', dmg: 30, elem: 'fire', boom: 90, sc: 0.9, cd: 4000 },
-  '불꽃 회오리': { t: 'proj', img: 'fx/fire_burst', dmg: 16, elem: 'fire', pierce: true, vx: 420, sc: 0.35, life: 1500, rehit: 300, cd: 8000 },
-  '태양핵': { t: 'delayed', at: 260, r: 170, dmg: 72, elem: 'fire', fx: 'fire_burst', delay: 600, cd: 14000 },
-  '서리 창': { t: 'proj', img: 'mage/crystal_ice', dmg: 26, elem: 'ice', pierce: true, vx: 1200, sc: 0.8, cd: 5000 },
+  '화염구': { t: 'proj', img: 'mage/crystal_fire', dmg: 38, elem: 'fire', boom: 120, sc: 0.9, cd: 6000, tier: 'q' },
+  '불꽃 회오리': { t: 'proj', img: 'fx/fire_burst', dmg: 45, elem: 'fire', pierce: true, vx: 420, sc: 0.35, life: 1500, rehit: 300, cd: 9000 },
+  '태양핵': { t: 'delayed', at: 260, r: 190, dmg: 130, elem: 'fire', fx: 'fire_burst', delay: 600, cd: 15000, tier: 'b' },
+  '서리 창': { t: 'proj', img: 'mage/crystal_ice', dmg: 42, elem: 'ice', pierce: true, vx: 1200, sc: 0.8, cd: 6000, tier: 'q' },
   '얼음 방벽': { t: 'shield', ms: 3000, red: 0.5, reflect: true, fx: 'ice_shards', cd: 12000 },
-  '절대영도': { t: 'freeze', ms: 2000, fx: 'ice_shards', cd: 22000 },
-  '번개 화살': { t: 'proj', img: 'mage/crystal_bolt', dmg: 22, elem: 'bolt', chain: 2, vx: 1300, sc: 0.8, cd: 4000 },
-  '뇌운': { t: 'aura', ms: 6000, tick: 650, strike: 20, fx: 'lightning_bolt', elem: 'bolt', cd: 16000 },
-  '천둥창': { t: 'line', n: 7, step: 140, dmg: 40, fx: 'lightning_bolt', elem: 'bolt', cd: 9000 },
+  '절대영도': { t: 'freeze', ms: 2000, fx: 'ice_shards', cd: 22000, tier: 'b' },
+  '번개 화살': { t: 'proj', img: 'mage/crystal_bolt', dmg: 36, elem: 'bolt', chain: 3, vx: 1300, sc: 0.8, cd: 6000, tier: 'q' },
+  '뇌운': { t: 'aura', ms: 6000, tick: 650, strike: 11, fx: 'lightning_bolt', elem: 'bolt', cd: 12000 },
+  '천둥창': { t: 'line', n: 7, step: 140, dmg: 120, fx: 'lightning_bolt', elem: 'bolt', cd: 14000, tier: 'b' },
   // 오델리아
-  '성광 일격': { t: 'area', at: 120, r: 110, dmg: 40, fx: 'holy_pillar', elem: 'holy', cd: 5000 },
-  '심판의 망치': { t: 'delayed', at: 220, r: 150, dmg: 64, fx: 'holy_pillar', elem: 'holy', delay: 400, cd: 12000 },
-  '백월의 선고': { t: 'line', n: 6, step: 130, dmg: 36, fx: 'holy_pillar', elem: 'holy', cd: 7000 },
+  '성광 일격': { t: 'area', at: 120, r: 110, dmg: 55, fx: 'holy_pillar', elem: 'holy', cd: 6000, tier: 'q' },
+  '심판의 망치': { t: 'delayed', at: 220, r: 150, dmg: 85, fx: 'holy_pillar', elem: 'holy', delay: 400, cd: 10000 },
+  '백월의 선고': { t: 'line', n: 6, step: 130, dmg: 110, fx: 'holy_pillar', elem: 'holy', cd: 14000, tier: 'b' },
   '성스러운 방패': { t: 'shield', ms: 4000, red: 0.5, fx: 'holy_ring', cd: 14000 },
-  '보호의 원': { t: 'shield', ms: 2500, red: 1, fx: 'holy_pillar', cd: 18000 },   // ✏️ 2026-11-22 성스러운 방패와 겹쳐서 '짧은 무적'으로
+  '보호의 원': { t: 'shield', ms: 2500, red: 1, fx: 'holy_pillar', cd: 18000, tier: 'b' },   // ✏️ 2026-11-22 성스러운 방패와 겹쳐서 '짧은 무적'으로
   '치유의 손': { t: 'heal', pct: 0.25, fx: 'holy_ring', cd: 16000 },
-  '정화의 물결': { t: 'heal', pct: 0.12, wave: 18, fx: 'holy_ring', cd: 12000 },
-  '기적': { t: 'heal', pct: 1, once: true, fx: 'holy_pillar', cd: 60000 },
+  '정화의 물결': { t: 'heal', pct: 0.12, wave: 45, fx: 'holy_ring', cd: 10000 },
+  '기적': { t: 'heal', pct: 1, once: true, fx: 'holy_pillar', cd: 60000, tier: 'b' },
   // 키르
-  '급소 찌르기': { t: 'area', at: 90, r: 70, dmg: 34, back: 3, fx: 'hit_spark', cd: 3000 },
+  '급소 찌르기': { t: 'area', at: 90, r: 70, dmg: 50, back: 3, fx: 'hit_spark', cd: 5000, tier: 'q' },
   '표식': { t: 'mark', ms: 8000, val: 0.3, cd: 10000 },
-  '일격필살': { t: 'blink', dmg: 80, cd: 12000 },
+  '일격필살': { t: 'blink', dmg: 150, cd: 14000, tier: 'b' },
   '독 바르기': { t: 'buff', key: 'poison', ms: 10000, cd: 18000 },
-  '독안개 폭탄': { t: 'zone', at: 200, r: 140, dmg: 8, ms: 5000, fx: 'poison_cloud', elem: 'poison', cd: 12000 },
-  '독사의 송곳니': { t: 'area', at: 100, r: 90, dmg: 18, pulses: 3, elem: 'poison', fx: 'hit_spark', cd: 8000 },
-  '칼날 회오리': { t: 'area', at: 0, r: 160, dmg: 16, pulses: 4, fx: 'slash_arc', cd: 7000 },
-  '그림자 분신': { t: 'aura', ms: 8000, tick: 600, strike: 15, fx: 'shadow_smoke', cd: 20000 },
+  '독안개 폭탄': { t: 'zone', at: 200, r: 140, dmg: 6, ms: 5000, fx: 'poison_cloud', elem: 'poison', cd: 11000 },
+  '독사의 송곳니': { t: 'area', at: 100, r: 110, dmg: 45, pulses: 3, elem: 'poison', fx: 'hit_spark', cd: 12000, tier: 'b' },
+  '칼날 회오리': { t: 'area', at: 0, r: 160, dmg: 22, pulses: 4, fx: 'slash_arc', cd: 8000 },
+  '그림자 분신': { t: 'aura', ms: 8000, tick: 600, strike: 15, fx: 'shadow_smoke', cd: 20000, tier: 'b' },
   // 세릴
-  '관통 화살': { t: 'proj', img: 'fx/arrow_trail', dmg: 32, pierce: true, vx: 1500, sc: 0.45, cd: 4000 },
-  '삼연사': { t: 'proj', img: 'fx/arrow_trail', dmg: 17, pierce: true, vx: 1400, sc: 0.32, burst: 3, cd: 5000 },
-  '저격': { t: 'proj', img: 'fx/arrow_trail', dmg: 110, pierce: true, vx: 2000, sc: 0.55, poise: 30, cd: 12000 },
+  '관통 화살': { t: 'proj', img: 'fx/arrow_trail', dmg: 50, pierce: true, vx: 1500, sc: 0.45, cd: 6000, tier: 'q' },
+  '삼연사': { t: 'proj', img: 'fx/arrow_trail', dmg: 26, pierce: true, vx: 1400, sc: 0.32, burst: 3, cd: 7000 },
+  '저격': { t: 'proj', img: 'fx/arrow_trail', dmg: 150, pierce: true, vx: 2000, sc: 0.55, poise: 30, cd: 13000, tier: 'b' },
   '덩굴 덫': { t: 'zone', at: 200, r: 120, dmg: 4, ms: 4000, root: true, fx: 'poison_cloud', tint: 0x80d060, cd: 12000 },
-  '늑대 정령': { t: 'aura', ms: 15000, tick: 800, strike: 16, fx: 'dust_run', cd: 28000 },
-  '대지의 분노': { t: 'zone', at: 160, r: 260, dmg: 9, ms: 5000, fx: 'poison_cloud', tint: 0x90c070, cd: 16000 },
-  '달빛 화살': { t: 'proj', img: 'fx/arrow_trail', dmg: 24, home: true, burst: 3, vx: 900, sc: 0.35, tint: 0xd0e0ff, cd: 6000 },
+  '늑대 정령': { t: 'aura', ms: 15000, tick: 800, strike: 9, fx: 'dust_run', cd: 20000 },
+  '대지의 분노': { t: 'zone', at: 160, r: 260, dmg: 12, ms: 5000, fx: 'poison_cloud', tint: 0x90c070, cd: 16000, tier: 'b' },
+  '달빛 화살': { t: 'proj', img: 'fx/arrow_trail', dmg: 28, home: true, burst: 3, vx: 900, sc: 0.35, tint: 0xd0e0ff, cd: 6000, tier: 'q' },
   '월광 장막': { t: 'shield', ms: 3000, red: 0.5, reflect: true, fx: 'holy_ring', cd: 12000 },
-  '초승달 사격': { t: 'proj', img: 'fx/slash_arc', dmg: 85, pierce: true, vx: 1100, sc: 0.5, tint: 0xd8e8ff, cd: 12000 },
+  '초승달 사격': { t: 'proj', img: 'fx/slash_arc', dmg: 150, pierce: true, vx: 1100, sc: 0.5, tint: 0xd8e8ff, cd: 14000, tier: 'b' },
   // 녹타
   '저주의 낙인': { t: 'mark', ms: 8000, val: 0.25, cd: 9000 },
-  '고통의 사슬': { t: 'area', at: 0, r: 260, dmg: 20, mark: 0.15, fx: 'void_crack', cd: 10000 },
-  '파멸의 선고': { t: 'delayed', at: 'target', r: 140, dmg: 90, fx: 'void_crack', delay: 3000, cd: 16000 },
-  '피의 대가': { t: 'area', at: 120, r: 120, dmg: 60, hpCost: 0.1, fx: 'void_crack', cd: 6000 },
-  '핏빛 회오리': { t: 'area', at: 0, r: 150, dmg: 18, pulses: 3, leech: 0.3, fx: 'slash_arc', tint: 0xff5050, cd: 8000 },
-  '혈월': { t: 'buff', key: 'bloodmoon', ms: 10000, cd: 24000 },
-  '공허 베기': { t: 'proj', img: 'fx/slash_arc', dmg: 34, pierce: true, vx: 1000, sc: 0.45, tint: 0xb070ff, cd: 5000 },
-  '일식 폭발': { t: 'area', at: 0, r: 210, dmg: 46, fx: 'void_crack', cd: 9000 },
-  '월식': { t: 'aura', ms: 8000, tick: 700, strike: 14, buffAtk: 0.25, slow: true, fx: 'shadow_smoke', cd: 22000 },
+  '고통의 사슬': { t: 'area', at: 0, r: 260, dmg: 36, mark: 0.15, fx: 'void_crack', cd: 10000 },
+  '파멸의 선고': { t: 'delayed', at: 'target', r: 140, dmg: 170, fx: 'void_crack', delay: 3000, cd: 16000, tier: 'b' },
+  '피의 대가': { t: 'area', at: 120, r: 120, dmg: 75, hpCost: 0.1, fx: 'void_crack', cd: 6000, tier: 'q' },
+  '핏빛 회오리': { t: 'area', at: 0, r: 150, dmg: 32, pulses: 3, leech: 0.3, fx: 'slash_arc', tint: 0xff5050, cd: 8000 },
+  '혈월': { t: 'buff', key: 'bloodmoon', ms: 10000, cd: 24000, tier: 'b' },
+  '공허 베기': { t: 'proj', img: 'fx/slash_arc', dmg: 52, pierce: true, vx: 1000, sc: 0.45, tint: 0xb070ff, cd: 6000, tier: 'q' },
+  '일식 폭발': { t: 'area', at: 0, r: 210, dmg: 80, fx: 'void_crack', cd: 10000 },
+  '월식': { t: 'aura', ms: 8000, tick: 700, strike: 14, buffAtk: 0.25, slow: true, fx: 'shadow_smoke', cd: 22000, tier: 'b' },
 };
 
 // ---------------------------------------------------------------------------
@@ -241,11 +249,15 @@ const PASSIVE_NAMED = {
   '불굴': () => {}, '최후의 보루': () => {},                // game.js가 이름으로 처리
 };
 // 🆕 2026-11-22 스킬 화면에 보여 줄 숫자 (재사용 시간·피해). 피해는 공격력 보정 전 기본값
-const SKILL_NUM_EXTRA = { '도발의 외침': { cd: 12000, txt: '받는 피해 -50% 3초' }, '대지 가르기': { cd: 8000, dmg: 26, extra: '+ 충격파 34' }, '전투 함성': { cd: 20000, txt: '공격력 +20% 8초' } };
+// ✏️ 2026-12-05 대지 가르기 재사용 8→9초·충격파 34→60, 전투 함성은 큰 기술
+const SKILL_NUM_EXTRA = { '도발의 외침': { cd: 12000, txt: '받는 피해 -50% 3초' }, '대지 가르기': { cd: 9000, dmg: 26, extra: '+ 충격파 60' }, '전투 함성': { cd: 20000, txt: '공격력 +20% 8초', tier: 'b' } };
+// 🆕 2026-12-05 기술 크기: 'q' 빠른 기술 · 'm' 보통 · 'b' 큰 기술 (빠른 기술은 두 칸 중 한 칸에만)
+function skillTier(name) { const f = SKILL_FX[name] || SKILL_NUM_EXTRA[name]; return (f && f.tier) || 'm'; }
 function skillNumbers(name) {
   const f = SKILL_FX[name] || SKILL_NUM_EXTRA[name]; if (!f) return '';
   const cd = (typeof SKILL_CD !== 'undefined' && SKILL_CD[name]) || f.cd;
   const out = [];
+  if (f.tier === 'q') out.push(tr('빠른 기술 (한 칸만)')); else if (f.tier === 'b') out.push(tr('큰 기술'));   // 🆕 2026-12-05
   if (cd) out.push(tf('재사용 {0}초', +(cd / 1000).toFixed(1)));
   if (f.dmg) out.push(tf('피해 {0}{1}{2}{3}', f.dmg, f.pulses ? ` × ${f.pulses}` : f.burst ? tf(' × {0}발', f.burst) : f.t === 'line' ? ' (줄마다)' : '', f.back ? tf(' (등 뒤 ×{0})', f.back) : '', f.extra ? ' ' + f.extra : ''));
   if (f.strike) out.push(tf('{0}초마다 피해 {1}', (f.tick / 1000).toFixed(1), f.strike));

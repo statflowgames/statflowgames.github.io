@@ -1584,6 +1584,9 @@ class Skills extends MenuBase {
       }, { w: 260, h: 56, size: 22, disabled: !avail || s.sp < 1 });
       else if (info.kind === '액티브') {
         [0, 1].forEach(k => UI.button(this, 960 + k * 150, 470, tf('{0}번에 장착', k + 1), () => {
+          // 🆕 2026-12-05 빠른 기술은 두 칸 중 한 칸만 (둘 다 끼우면 쉬지 않고 쓸 수 있었다)
+          const o = s.active[1 - k];
+          if (skillTier(info.name) === 'q' && o !== null && o !== undefined && o !== i && sk.list[o] && skillTier(sk.list[o].name) === 'q') return UI.toast(this, '빠른 기술은 두 칸 중 한 칸에만 끼울 수 있어요', '#ff9a8a');
           s.active = s.active.map(a => (a === i ? null : a)); s.active[k] = i; Save.write(); this.draw();
         }, { w: 140, h: 52, size: 19 }));
       } else UI.text(this, 870, 460, '배운 패시브는 바로 적용돼요', 18, '#9ae07a');

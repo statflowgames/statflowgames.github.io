@@ -609,6 +609,39 @@ const SFX = (() => {
   api.bossWeak = x => { if (ctx) sample('boss_weakpoint', { x }); };
   api.bossDown = (x,id='barkhaul') => enemyVoice('die',x,1,id);
   api.cheer = x => enemyVoice('laugh',x,1,'grunt');
+  // 🆕 2026-12-05 스킬 소리 (js/skill-feel.js). t: 'q' 빠른 기술 · 'm' 보통 · 'b' 큰 기술
+  //   쓰는 순간: 올라가는 바람 소리 + 반짝임(큰 기술은 낮은 울림까지). 투사체 스킬의 발사음(활·주문)은 heroShoot가 따로 낸다
+  api.skillCast = (el, x, t = 'm') => {
+    if (!ctx || !gate('skCast', 120)) return;
+    const k = t === 'b' ? 1.3 : t === 'q' ? 0.75 : 1;
+    noise({ type: 'bandpass', f0: 500, f1: 3200, q: 1.2, dur: 0.24 * k, a: 0.12 * k, g: 0.2 * k, x, wet: 0.15 });
+    tone({ type: 'triangle', f0: 660, f1: 1320, dur: 0.22, g: 0.06 * k, x, wet: 0.3 });
+    tone({ type: 'sine', f0: 990, f1: 1980, dur: 0.18, g: 0.04 * k, x, wet: 0.35, delay: 0.04 });
+    if (t === 'b') tone({ type: 'sawtooth', f0: 70, f1: 110, dur: 0.45, a: 0.25, g: 0.16, x, lp: 500, wet: 0.2 });
+    if (el === 'holy' || el === 'buff') sample('heal', { x, vol: 0.25 * k, rate: 1.25 });
+  };
+  // 맞는 순간: 낮은 '쿵' + 터지는 소리 + 속성 소리. big = 여러 번 터지는 기술의 첫·마지막 (중간은 가볍게)
+  api.skillHit = (el, x, t = 'm', big = true) => {
+    if (!ctx || !gate('skHit', big ? 60 : 110)) return;
+    const k = (t === 'b' ? 1.35 : t === 'q' ? 0.8 : 1) * (big ? 1 : 0.55);
+    tone({ type: 'sine', f0: 130, f1: 38, dur: 0.22 + 0.2 * k, a: 0.004, g: 0.42 * k, x, wet: 0.15 });
+    noise({ type: 'lowpass', f0: 2400, f1: 180, q: 0.7, dur: 0.16 + 0.12 * k, g: 0.32 * k, x, wet: 0.12 });
+    const S = {
+      fire: ['fire_explode', 0.55, 1], ice: ['ice_cast', 0.5, 0.7], bolt: ['lightning', 0.5, 1.05], holy: ['heal', 0.35, 0.8],
+      earth: ['ground_slam', 0.5, 1.1], blade: ['hit_crit', 0.45, 1.1], moon: ['hit_crit', 0.4, 1.3], poison: ['trap_spike', 0.35, 0.7],
+      nature: ['trap_spike', 0.35, 0.8], dark: ['mon_dissolve', 0.4, 0.7], blood: ['hit_heavy', 0.5, 0.8], buff: ['use_scroll', 0.5, 1],
+    }[el];
+    if (S) sample(S[0], { x, vol: S[1] * Math.min(1.2, k), rate: S[2] });
+    if (el === 'holy' || el === 'moon') metal({ f: el === 'holy' ? 880 : 1180, g: 0.07 * k, dur: 0.6, x, wet: 0.4 });
+    if (el === 'dark' || el === 'blood') tone({ type: 'sawtooth', f0: 95, f1: 40, dur: 0.35, g: 0.14 * k, x, lp: 700, wet: 0.2 });
+    if (t === 'b' && big && has('wall_crumble') && (el === 'earth' || el === 'dark')) sample('wall_crumble', { x, vol: 0.35, delay: 0.05 });
+  };
+  // 쿨다운이 다 찼을 때 작은 '띵'
+  api.skillReady = () => {
+    if (!ctx || !gate('skReady', 250)) return;
+    tone({ type: 'sine', f0: 1175, dur: 0.09, g: 0.07, wet: 0.3 });
+    tone({ type: 'sine', f0: 1760, dur: 0.16, g: 0.06, wet: 0.35, delay: 0.07 });
+  };
   api.music = music;
   api._debug = () => ({ bank: Object.keys(bank).length, ready:bankReady,voiceKeys:Object.keys(bank).filter(k=>k.startsWith('hv2_vo_')).length,enemyKeys:Object.keys(bank).filter(k=>k.startsWith('ev2_')).length,voiceVolume:VOL.voice,activeHeroVoices:Object.entries(heroVoices).filter(([,v])=>ctx&&v.endsAt>ctx.currentTime).map(([hero,v])=>hero+':'+v.kind),music: musicList.length, chan: Object.fromEntries(Object.entries(chan).filter(([, c]) => c).map(([k, c]) => [k, c.name + (c.el.paused ? ' (멈춤)' : ' (재생)')])), state: ctx && ctx.state });
   api.bossWarning = () => { if (!ctx) return; music(null, { fade: 0.6 }); music('jgl_boss_warning', { jingle: true }); };

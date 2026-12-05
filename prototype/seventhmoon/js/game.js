@@ -55,7 +55,7 @@ const TUTORIAL = [
   { pc: '각성 게이지가 가득! O로 각성기', touch: '각성 게이지가 가득! 각성 버튼을 눌러요', when: g => g.hero.awk >= 100, done: g => g.tut.awk },
   { pc: '체력이 줄었어요. 1번으로 회복약', touch: '체력이 줄었어요. 화면 위 회복약을 눌러요', when: g => g.hero.hp < g.hero.maxHp * 0.6, done: g => g.tut.potion },
 ];
-const SKILL_CD = { '도발의 외침': 12000, '대지 가르기': 8000, '전투 함성': 20000 };
+const SKILL_CD = { '도발의 외침': 12000, '대지 가르기': 9000, '전투 함성': 20000 };
 
 // ---------------------------------------------------------------------------
 class Boot extends Phaser.Scene {
@@ -143,8 +143,11 @@ class Game extends Phaser.Scene {
     this.comboN = 0; this.comboT = 0; this.maxCombo = 0;
     this.feelFx = []; this.feelDots = []; this.feelG = null; this.feelGhosts = []; this.feelGhostPool = [];   // 🆕 2026-11-24 원거리 손맛 효과(attack-feel.js)
     this.monsters = []; this.props = []; this.projs = []; this.pickups = []; this.tokens = new Set(); this.zones = []; this.enemyZones = [];
-    this.buffs = {}; this.cds = [0, 0]; this.featherUsed = false; this.unyielding = false; this.reviveUsed = false; this.auras = []; this.summons = []; this.healOnce = {}; this.cachePassives();   // 🆕 전투 패시브
+    this.buffs = {}; this.skBuffs = []; this.skFloor = this.skTop = null; this.lastSkill = null; this.cds = [0, 0]; this.featherUsed = false; this.unyielding = false; this.reviveUsed = false; this.auras = []; this.summons = []; this.healOnce = {}; this.cachePassives();   // 🆕 전투 패시브
     this.cls = classOf(s.hero);
+    // 🆕 2026-12-05 빠른 기술은 두 칸 중 한 칸만: 예전 저장에 둘 다 빠른 기술이면 2번 칸을 비운다
+    { const L = DB.skills[s.hero] && DB.skills[s.hero].list, a = s.active || [], q = i => i !== null && i !== undefined && L && L[i] && skillTier(L[i].name) === 'q';
+      if (q(a[0]) && q(a[1])) { a[1] = null; Save.write(); this.quickFix = true; } }
     this.boss = null; this.bossBar = null; this.bossName = null;
     this.rushT = null; this.spawning = false; this.quake = false; this.slowmo = 0; this.cutin = null; this.cutinCount = 0; this.statCrit = 0; this.statUlt = 0; this.hpShow = undefined; this.bossShow = undefined; this.pauseUi = null;
     this.bounds = { l: 0, r: W };
@@ -174,6 +177,7 @@ class Game extends Phaser.Scene {
     // 모바일 전용: 터치 조작을 항상 보여 준다 (?kb는 개발용 키보드 화면)
     this.isTouch = !Q.has('kb');
     this.buildHud();
+    if (this.quickFix) UI.toast(this, '빠른 기술은 두 칸 중 한 칸에만 끼울 수 있어요. 2번 칸을 비웠어요', '#9ae0ff', 170);   // 🆕 2026-12-05
     this.buildInput();
     this.waveIdx = 0; this.lock = null;
     const skip = +Q.get('wave') || 0;
@@ -435,7 +439,7 @@ class Game extends Phaser.Scene {
     this.atkBtn=this.btns.find(b=>b.name2==='atk');
     // 스킬 버튼: 쿨다운 동안 어두운 부채꼴과 남은 초
     for(const b of this.btns)if(b.slot!==undefined){b.cdG=this.add.graphics().setScrollFactor(0).setDepth(6003);
-      b.cdT=this.add.text(0,0,'',{fontFamily:'sans-serif',fontSize:26,color:'#ffffff',stroke:'#000',strokeThickness:5,fontStyle:'bold'}).setOrigin(.5).setScrollFactor(0).setDepth(6004);}
+      b.cdT=this.add.text(0,0,'',{fontFamily:'sans-serif',fontSize:36,color:'#ffffff',stroke:'#000',strokeThickness:5,fontStyle:'bold'}).setOrigin(.5).setScrollFactor(0).setDepth(6004);}
     if(this.awkBtn){this.awkRing=this.add.graphics().setScrollFactor(0).setDepth(6003);
       this.awkPct=this.add.text(0,0,'',{fontFamily:'sans-serif',fontSize:16,color:'#ffe7a8',stroke:'#000',strokeThickness:4,fontStyle:'bold'}).setOrigin(.5).setScrollFactor(0).setDepth(6004);}
     this.layoutTouchControls();
@@ -571,15 +575,19 @@ class Game extends Phaser.Scene {
       g.clear();
       if (cd > 0) {
         const v = Phaser.Math.Clamp(cd / Math.max(1, max), 0, 1);
-        g.fillStyle(0x000000, .6).slice(b.x, b.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * v, false).fillPath();
-        b.cdT.setPosition(b.x, b.y - 6).setText(String(Math.ceil(cd / 1000)));
-        if (b.touchIcon) b.touchIcon.setAlpha(.45);
+        // ✏️ 2026-12-05 대기 중이 더 잘 보이게: 버튼 전체를 한 겹 어둡게 + 남은 부채꼴 더 진하게 + 남은 초 크게
+        g.fillStyle(0x000000, .3).fillCircle(b.x, b.y, r);
+        g.fillStyle(0x000000, .72).slice(b.x, b.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * v, false).fillPath();
+        g.lineStyle(4, 0x9ae0ff, .75).beginPath().arc(b.x, b.y, r + 3, -Math.PI / 2 + Math.PI * 2 * v, Math.PI * 1.5, false).strokePath();
+        b.cdT.setPosition(b.x, b.y - 4).setText(String(Math.ceil(cd / 1000)));
+        if (b.touchIcon) b.touchIcon.setAlpha(.32);
         b.wasCd = true;
       } else {
         b.cdT.setText('');
         // 쿨다운이 막 끝나면 한 번 반짝
-        if (b.wasCd) { b.wasCd = false; b.readyFlash = this.now + 300; }
-        if ((b.readyFlash || 0) > this.now) g.lineStyle(5, 0x9ae0ff, (b.readyFlash - this.now) / 300).strokeCircle(b.x, b.y, r + 4);
+        // ✏️ 2026-12-05 반짝을 길고 크게 + 작은 '띵' (SkillFeel.ready)
+        if (b.wasCd) { b.wasCd = false; b.readyFlash = this.now + 520; if (typeof SkillFeel !== 'undefined') SkillFeel.ready(this); }
+        if ((b.readyFlash || 0) > this.now) { const k = (b.readyFlash - this.now) / 520; g.lineStyle(6, 0x9ae0ff, k).strokeCircle(b.x, b.y, r + 4 + (1 - k) * 18); g.fillStyle(0xffffff, .3 * k).fillCircle(b.x, b.y, r); }
       }
     }
   }
@@ -770,7 +778,8 @@ class Game extends Phaser.Scene {
       const g = this.add.graphics(); hud.add(g);
       const ic = UI.img(this, x, y, `icon/skill_${s.hero}_${idx}`); if (ic) { ic.setScale(56 / ic.height); hud.add(ic); }
       hud.add(this.add.text(x - 28, y - 30, k === 0 ? 'U' : 'H', { fontFamily: 'sans-serif', fontSize: 14, color: '#9ae0ff', stroke: '#000', strokeThickness: 3 }));
-      this.skillUi.push({ g, x, y, k });
+      const cdT = this.add.text(x, y, '', { fontFamily: 'sans-serif', fontSize: 30, color: '#ffffff', stroke: '#000', strokeThickness: 5, fontStyle: 'bold' }).setOrigin(0.5); hud.add(cdT);   // 🆕 2026-12-05 남은 초
+      this.skillUi.push({ g, x, y, k, cdT, ic });
     });
     if (!this.isTouch) hud.add(this.keyHint = this.add.text(W / 2, H - 14, '이동 WASD · 공격 J · 점프 K · 구르기 L · 가드 I · 각성 O · 스킬 U H · 아이템 1~4 · 일시정지 P', { fontFamily: 'sans-serif', fontSize: 15, color: '#f3e6cc', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 1).setAlpha(0.8));
     // ✏️ 2026-12-04 동료 칸: 동료마다 한 줄 (2명이면 두 줄). 어느 칸을 눌러도 명령은 둘 다 같이 바뀐다
@@ -824,7 +833,12 @@ class Game extends Phaser.Scene {
       const name = DB.skills[this.save.hero].list[this.save.active[sk.k]].name;
       const cd = this.cds[sk.k], max = (SKILL_CD[name] || SKILL_FX[name]?.cd || 1) * (1 - this.stats.cdr / 100);
       sk.g.fillStyle(0x1a0f08, 0.8).fillRoundedRect(sk.x - 32, sk.y - 32, 64, 64, 10).lineStyle(2, cd > 0 ? 0x5a4a38 : 0x7ad0ff).strokeRoundedRect(sk.x - 32, sk.y - 32, 64, 64, 10);
-      if (cd > 0) sk.g.fillStyle(0x000000, 0.6).fillRect(sk.x - 30, sk.y - 30, 60, 60 * Phaser.Math.Clamp(cd / Math.max(1, max), 0, 1));
+      if (cd > 0) sk.g.fillStyle(0x000000, 0.72).fillRect(sk.x - 30, sk.y - 30, 60, 60 * Phaser.Math.Clamp(cd / Math.max(1, max), 0, 1));
+      // 🆕 2026-12-05 남은 초 · 아이콘 흐리게 · 다 차면 반짝 + '띵'
+      if (sk.cdT) sk.cdT.setText(cd > 0 ? String(Math.ceil(cd / 1000)) : '');
+      if (sk.ic) sk.ic.setAlpha(cd > 0 ? 0.4 : 1);
+      if (cd > 0) sk.wasCd = true; else if (sk.wasCd) { sk.wasCd = false; sk.flash = this.now + 520; if (typeof SkillFeel !== 'undefined') SkillFeel.ready(this); }
+      if ((sk.flash || 0) > this.now) { const q = (sk.flash - this.now) / 520; sk.g.lineStyle(5, 0x9ae0ff, q).strokeRoundedRect(sk.x - 34 - (1 - q) * 10, sk.y - 34 - (1 - q) * 10, 68 + (1 - q) * 20, 68 + (1 - q) * 20, 12); }
     }
     if (this.boss && this.bossBar) {
       const b = this.boss;
@@ -1371,7 +1385,8 @@ class Game extends Phaser.Scene {
         this.afterHeroHit(m, dmg, o.elem, o.leech);
         if (o.mark) { m.markV = m.markT > 0 ? Math.max(m.markV || 0, o.mark) : o.mark; m.markT = Math.max(m.markT || 0, 6000); }   // ✏️ 더 센 표식을 덮어쓰지 않는다
         this.addCombo();
-        this.floatText(m.x, m.y - m.height * 0.7, String(dmg), o.col || '#ffb060', crit ? 38 : 32);
+        if (o.skill && typeof SkillFeel !== 'undefined') SkillFeel.num(this, m, dmg, crit, o.skill);   // 🆕 2026-12-05 스킬 숫자는 크게, 영웅 색
+        else this.floatText(m.x, m.y - m.height * 0.7, String(dmg), o.col || '#ffb060', crit ? 38 : 32);
         if (m.kind === 'barkhaul') m.poise -= o.poise || 8;
       }
     }
@@ -1672,6 +1687,7 @@ class Game extends Phaser.Scene {
     if (name === '대지 가르기') {
       // 기존 내려찍기 판정/전진/충격파를 그대로 사용하고 전용 준비 자세만 입힌다.
       this.quake = true;
+      if (typeof SkillFeel !== 'undefined') SkillFeel.cast(this, h, name, fx);   // 🆕 2026-12-05
       h.startAttack('down');
       h.replay(heroSkillMotion(h.key, name, fx, h.baseStand).clip, 45);
       return true;
@@ -1685,7 +1701,8 @@ class Game extends Phaser.Scene {
       this.fx('ground_crack', x, h.y, { s: 0.4, dur: 500, depth: h.y - 1, flip: f < 0 });
       this.fx('dust_land', x, h.y, { s: 0.4, dur: 420, depth: h.y + 2 });
       this.spawnDebrisAt(x, h.y, 1, 'rock');
-      this.heroArea(x, h.y, 80, 60, 34, { kb: 260, type: 'launch', hitSet, poise: 10 });
+      const n = this.heroArea(x, h.y, 80, 60, 60, { kb: 260, type: 'launch', hitSet, poise: 10, skill: 'm' });   // ✏️ 2026-12-05 34→60
+      if (typeof SkillFeel !== 'undefined' && (j === 0 || j === 4 || n)) SkillFeel.impact(this, h, { elem: 'earth' }, x, h.y, { name: '대지 가르기', n, first: j === 0 || n > 0, last: j === 4, sc: 0.8 });
     });
     this.cameras.main.shake(400, 0.01);
   }
@@ -1712,7 +1729,7 @@ class Game extends Phaser.Scene {
       if (o.tint) img.setTint(o.tint);
       if (key === 'fx/arrow_trail' || key === 'fx/slash_arc') img.setBlendMode(Phaser.BlendModes.ADD);
       const sh = this.add.image(x, y, 'shadow').setScale(0.3, 0.3).setAlpha(0.25).setDepth(999);
-      this.projs.push({ src: h, img, sh, x, y, z, vx: h.face * (o.vx || 950), vy: dy * 0.3, vz: -(o.vy || 0), dmg: o.dmg * sc, life: o.life || 900, mine: true, pierce: !!o.pierce, elem: o.elem, boom: o.boom, chain: o.chain, home: o.home, spin: o.spin, rehit: o.rehit, hit: new Map(), key, poise: o.poise, kb: o.kb, ptype: o.type, px: muzzle || o.fromBody ? h.x : undefined });   // ✏️ 2026-11-24 몸 앞부터 판정: 지팡이·활 끝에서 생겨난 투사체가 바로 붙은 적을 지나치던 문제 (미라엘이 붙은 적을 못 맞혔다)
+      this.projs.push({ src: h, img, sh, x, y, z, vx: h.face * (o.vx || 950), vy: dy * 0.3, vz: -(o.vy || 0), dmg: o.dmg * sc, life: o.life || 900, mine: true, pierce: !!o.pierce, elem: o.elem, boom: o.boom, chain: o.chain, home: o.home, spin: o.spin, rehit: o.rehit, hit: new Map(), key, poise: o.poise, skill: o.skill, skFx: o.skFx, kb: o.kb, ptype: o.type, px: muzzle || o.fromBody ? h.x : undefined });   // ✏️ 2026-11-24 몸 앞부터 판정: 지팡이·활 끝에서 생겨난 투사체가 바로 붙은 적을 지나치던 문제 (미라엘이 붙은 적을 못 맞혔다)
       if (typeof AttackFeel !== 'undefined' && this.cls.ranged && AttackFeel.on(h)) AttackFeel.projStart(this, h, this.projs[this.projs.length - 1]);   // 🆕 2026-11-24 투사체 꼬리·빛
     }
     if (typeof AttackFeel !== 'undefined' && this.cls.ranged && AttackFeel.on(h)) AttackFeel.shootFx(this, h, o, muzzle);   // 🆕 2026-11-24 쏘는 순간 터지는 빛
@@ -1743,7 +1760,8 @@ class Game extends Phaser.Scene {
       if (m.takeHit(h, { dmg: p.dmg, kb: p.kb ?? (p.pierce ? 120 : 200), type: p.ptype || 'light', stop: p.kb ? 70 : 35, proj: true, otg: true }, dmg)) {   // ✏️ 2026-11-24 kb·type: 관통 저격
         if (!p.src || p.src === h) this.addCombo();   // ✏️ 2026-11-25 동료 투사체는 콤보 제외
         this.awkGain(m, !p.awkDone); p.awkDone = true;   // ✏️ 2026-11-22 투사체마다 첫 적만 크게
-        this.floatText(m.x, m.y - m.height * 0.7, String(dmg), crit ? '#ffd34d' : '#fff', crit ? 34 : 28);
+        if (p.skill && typeof SkillFeel !== 'undefined') SkillFeel.projHit(this, p, m, dmg, crit);   // 🆕 2026-12-05
+        else this.floatText(m.x, m.y - m.height * 0.7, String(dmg), crit ? '#ffd34d' : '#fff', crit ? 34 : 28);
         this.fx('hit_spark', p.x, p.y - p.z, { s: 0.25, dur: 200, depth: 4200, tint: { fire: 0xff9050, ice: 0x90d0ff, bolt: 0xffff80 }[p.elem] });
         if (p.feel) AttackFeel.projHit(this, p);   // 🆕 2026-11-24 맞는 자리 터짐
         SFX.hit(false, m.px, 'blade');
@@ -1763,7 +1781,8 @@ class Game extends Phaser.Scene {
     }
     if (p.life <= 0 && p.boom) {
       this.fx('fire_burst', p.x, p.y - 60, { s: 0.4, dur: 450, depth: p.y + 1001 });
-      this.heroArea(p.x, p.y, p.boom, 60, p.dmg * 0.8, { elem: p.elem, kb: 280, col: '#ff9a3a' });   // ✏️ 2026-11-22 공격력으로 나누던 버그 (폭발이 레벨과 상관없이 24로 고정)
+      const bn = this.heroArea(p.x, p.y, p.boom, 60, p.dmg * 0.8, { elem: p.elem, kb: 280, col: '#ff9a3a', skill: p.skill });
+      if (p.skill && typeof SkillFeel !== 'undefined') SkillFeel.impact(this, this.hero, p.skFx || { elem: p.elem }, p.x, p.y, { tier: p.skill, r: p.boom, n: bn });   // ✏️ 2026-11-22 공격력으로 나누던 버그 (폭발이 레벨과 상관없이 24로 고정)
       p.boom = 0;
     }
     p.px = p.x;
@@ -1968,6 +1987,9 @@ class Game extends Phaser.Scene {
     const h = this.hero, f = h.face;
     if (!['idle','move','land'].includes(h.state)) return false;
     const motion = h.startSkill(name, fx);
+    const SKF = typeof SkillFeel !== 'undefined' && SkillFeel.on() ? SkillFeel : null, tier = skillTier(name);   // 🆕 2026-12-05 스킬 손맛 (js/skill-feel.js)
+    if (SKF) SKF.cast(this, h, name, fx);
+    const FXS = SKF ? { q: 1.35, m: 1.6, b: 1.9 }[tier] : 1, FXD = SKF ? 1.4 : 1;   // 스킬 그림 크기·남는 시간
     const pos = () => fx.at === 'target' ? (() => { let b = null, bd = 1e9; for (const m of this.monsters) if (!m.dead) { const d = Math.abs(m.x - h.x); if (d < bd) { bd = d; b = m; } } return b ? { x: b.x, y: b.y } : { x: h.x + f * 220, y: h.y }; })() : { x: h.x + f * (fx.at || 0), y: h.y };
     h.queueSkillCue(Math.max(0, motion.fire - 60), () => SFX.heroAtk(1, h.px, h.key));
     if (fx.hpCost) h.queueSkillCue(motion.fire, () => { const c = Math.round(h.maxHp * fx.hpCost * (this.buffs.bloodmoon > 0 ? 0 : 1)); h.hp = Math.max(1, h.hp - c); if (c) this.floatText(h.x, h.y - 250, '-' + c, '#ff6060', 24); });
@@ -1976,23 +1998,27 @@ class Game extends Phaser.Scene {
       const n = fx.burst || 1;
       for (let i = 0; i < n; i++) h.queueSkillCue(motion.fire + i * 110, () => {
         this.skillMotionCue(h, motion, i);
-        this.heroShoot(h, { img: fx.img, vx: fx.vx || 1000, dmg: fx.dmg, pierce: fx.pierce, elem: fx.elem, sc: fx.sc, tint: fx.tint, boom: fx.boom, chain: fx.chain, home: fx.home, spin: fx.spin, life: fx.life || 1000, rehit: fx.rehit, poise: fx.poise });
+        this.heroShoot(h, { img: fx.img, vx: fx.vx || 1000, dmg: fx.dmg, pierce: fx.pierce, elem: fx.elem, sc: fx.sc * (SKF ? { q: 1.15, m: 1.25, b: 1.4 }[tier] : 1), tint: fx.tint, boom: fx.boom, chain: fx.chain, home: fx.home, spin: fx.spin, life: fx.life || 1000, rehit: fx.rehit, poise: fx.poise, skill: tier, skFx: fx });
       });
     } else if (t === 'area') {
       const n = fx.pulses || 1;
       for (let i = 0; i < n; i++) h.queueSkillCue(motion.fire + i * 160, () => {
         this.skillMotionCue(h, motion, i);
         const p = pos();
-        if (fx.fx) this.fx(fx.fx, p.x, p.y - (fx.at ? 70 : 90), { s: fx.r / 300, dur: 400, depth: p.y + 1002, tint: fx.tint });
-        this.heroArea(p.x, p.y, fx.r, fx.r * 0.45, fx.dmg, { elem: fx.elem, kb: 260, type: 'knock', back: fx.back, leech: fx.leech, mark: fx.mark, poise: fx.poise || 10 });
+        if (fx.fx) this.fx(fx.fx, p.x, p.y - (fx.at ? 70 : 90) * FXS, { s: fx.r / 300 * FXS, dur: 400 * FXD, depth: p.y + 1002, tint: fx.tint });
+        // ✏️ 2026-12-05 여러 번 베는 스킬은 마지막 타만 밀어낸다 (첫 타 넉백에 적이 밀려나 나머지가 빗나갔다: 칼날 회오리 255→64, 핏빛 회오리 226→75)
+        const lastHit = i === n - 1;
+        const hn = this.heroArea(p.x, p.y, fx.r, fx.r * 0.45, fx.dmg, { elem: fx.elem, kb: lastHit ? 260 : 30, type: lastHit ? 'knock' : 'light', back: fx.back, leech: fx.leech, mark: fx.mark, poise: fx.poise || 10, skill: tier });
+        if (SKF) SKF.impact(this, h, fx, p.x, p.y, { r: fx.r, n: hn, first: i === 0, last: i === n - 1 && n > 1 });
       });
     } else if (t === 'line') {
       const hitSet = new Set();
       for (let i = 0; i < fx.n; i++) h.queueSkillCue(motion.fire + i * 70, () => {
         if (!i) this.skillMotionCue(h, motion, i);
         const x = h.x + f * (120 + i * fx.step);
-        this.fx(fx.fx, x, h.y - 80, { s: 0.35, dur: 380, depth: h.y + 1002 });
-        this.heroArea(x, h.y, fx.step * 0.6, 60, fx.dmg, { elem: fx.elem, hitSet, kb: 200, type: 'knock' });
+        this.fx(fx.fx, x, h.y - 80 * FXS, { s: 0.35 * FXS, dur: 380 * FXD, depth: h.y + 1002 });
+        const hn = this.heroArea(x, h.y, fx.step * 0.6, 60, fx.dmg, { elem: fx.elem, hitSet, kb: 200, type: 'knock', skill: tier });
+        if (SKF) SKF.impact(this, h, fx, x, h.y, { r: 90, n: hn, first: i === 0, last: i === fx.n - 1, sc: 0.75 });
       });
     } else if (t === 'delayed') {
       h.queueSkillCue(motion.fire, () => {
@@ -2000,9 +2026,10 @@ class Game extends Phaser.Scene {
         const p = pos();
         this.telegraph(p.x, p.y, fx.r / 60, fx.delay);
         this.scheduleAbility(fx.delay, () => {
-          this.fx(fx.fx, p.x, p.y - 80, { s: fx.r / 260, dur: 500, depth: p.y + 1002 });
-          this.cameras.main.shake(200, 0.008);
-          this.heroArea(p.x, p.y, fx.r, fx.r * 0.45, fx.dmg, { elem: fx.elem, kb: 400, type: 'knock', poise: 20 });
+          this.fx(fx.fx, p.x, p.y - 80 * FXS, { s: fx.r / 260 * FXS, dur: 500 * FXD, depth: p.y + 1002 });
+          if (!SKF) this.cameras.main.shake(200, 0.008);
+          const hn = this.heroArea(p.x, p.y, fx.r, fx.r * 0.45, fx.dmg, { elem: fx.elem, kb: 400, type: 'knock', poise: 20, skill: tier });
+          if (SKF) SKF.impact(this, h, fx, p.x, p.y, { name, r: fx.r, n: hn });
         });
       });
     } else {
@@ -2010,10 +2037,12 @@ class Game extends Phaser.Scene {
         if (t !== 'blink') this.skillMotionCue(h, motion, 0);
         if (t === 'buff') {
           this.buffs[fx.key] = fx.ms;
+          if (SKF) SKF.buffOn(this, h, name, fx, fx.ms);
           this.fx('levelup_burst', h.x, h.y - 120, { s: 0.45, dur: 600, depth: h.y + 1001, tint: fx.key === 'poison' ? 0x80ff80 : 0xff5050 });
           this.floatText(h.x, h.y - 270, name, '#ffb0b0', 26);
         } else if (t === 'heal') {
           if (fx.once) this.healOnce[name] = true;
+          if (SKF) SKF.buffOn(this, h, name, fx, 0);
           const v = Math.round(h.maxHp * fx.pct * (1 + this.stats.healPct / 100));
           h.hp = Math.min(h.maxHp, h.hp + v); SFX.heal();
           this.floatText(h.x, h.y - 250, '+' + v, '#8f8', 32);
@@ -2022,6 +2051,7 @@ class Game extends Phaser.Scene {
           for (const al of this.allies) if (al.hp > 0 && al.state !== 'down') { al.hp = Math.min(al.maxHp, al.hp + Math.round(al.maxHp * fx.pct)); this.fx(fx.fx, al.x, al.y - 60, { s: 0.4, dur: 500, depth: al.y + 1001 }); }   // 🆕 동료도 회복
         } else if (t === 'shield') {
           this.buffs.shield = fx.ms; this.shieldRed = fx.red; this.shieldReflect = !!fx.reflect;
+          if (SKF) SKF.buffOn(this, h, name, fx, fx.ms);
           this.fx(fx.fx || 'guard_flash', h.x, h.y - 100, { s: 0.5, dur: 600, depth: h.y + 1001 });
           this.floatText(h.x, h.y - 270, name, '#a0d8ff', 26);
         } else if (t === 'blink') {
@@ -2030,30 +2060,36 @@ class Game extends Phaser.Scene {
           if (best) {
             this.fx('shadow_smoke', h.x, h.y - 90, { s: 0.4, dur: 400, depth: h.y + 1002 });
             h.x = Phaser.Math.Clamp(best.x - best.face * 95, this.bounds.l + 40, this.bounds.r - 40); h.y = best.y; h.face = Math.sign(best.x - h.x) || 1; h.invuln = 400;
-            h.queueSkillCue(motion.fire + 120, () => { this.skillMotionCue(h, motion, 0); this.fx('slash_arc', best.x, best.y - best.height * 0.5, { s: 0.5, dur: 300, depth: best.y + 1003 }); this.heroArea(best.x, best.y, 70, 40, fx.dmg, { kb: 300, type: 'knock', back: 1.5 }); });
+            h.queueSkillCue(motion.fire + 120, () => { this.skillMotionCue(h, motion, 0); this.fx('slash_arc', best.x, best.y - best.height * 0.5, { s: 0.5 * FXS, dur: 300 * FXD, depth: best.y + 1003 }); const hn = this.heroArea(best.x, best.y, 70, 40, fx.dmg, { kb: 300, type: 'knock', back: 1.5, skill: tier }); if (SKF) SKF.impact(this, h, fx, best.x, best.y, { name, r: 120, n: hn }); });
           }
         } else if (t === 'aura') {
           this.auras.push({ slow: !!fx.slow, t: fx.ms, k: 0, tick: fx.tick, strike: fx.strike, heal: fx.heal, fx: fx.fx, elem: fx.elem });
           if (typeof Summons !== 'undefined') Summons.start(this, this.auras[this.auras.length - 1], name);   // 🆕 2026-11-22 소환체
           if (fx.def) { this.buffs.shield = fx.ms; this.shieldRed = fx.def; }
           if (fx.buffAtk) this.buffs.eclipse = fx.ms;
+          if (SKF) SKF.buffOn(this, h, name, fx, fx.ms);
           this.floatText(h.x, h.y - 270, name, '#d0c0ff', 26);
         } else if (t === 'freeze') {
           this.cameras.main.flash(200, 160, 220, 255);
-          for (const m of this.monsters) if (!m.dead && Math.abs(m.x - h.x) < W) this.freeze(m, fx.ms);
+          for (const m of this.monsters) if (!m.dead && Math.abs(m.x - h.x) < W) { this.freeze(m, fx.ms); if (SKF) SKF.impact(this, h, { elem: 'ice' }, m.x, m.y, { name, n: 1, first: false, sc: 0.8 }); }
+          if (SKF) SKF.impact(this, h, { elem: 'ice' }, h.x, h.y, { name, n: 1, r: 220 });
         } else if (t === 'mark') {
-          for (const m of this.monsters) if (!m.dead && Math.abs(m.x - h.x) < 500) { m.markV = m.markT > 0 ? Math.max(m.markV || 0, fx.val) : fx.val; m.markT = Math.max(m.markT || 0, fx.ms); m.showEmote('skull', 800); }
+          for (const m of this.monsters) if (!m.dead && Math.abs(m.x - h.x) < 500) { m.markV = m.markT > 0 ? Math.max(m.markV || 0, fx.val) : fx.val; m.markT = Math.max(m.markT || 0, fx.ms); m.showEmote('skull', 800); if (SKF) SKF.impact(this, h, { elem: 'blood' }, m.x, m.y, { name, n: 0, first: false, sc: 0.6 }); }
+          if (SKF) SKF.buffOn(this, h, name, { elem: 'blood' }, 0);
         } else if (t === 'zone') {
           const p = pos(), img = UI.img(this, p.x, p.y, 'fx/' + fx.fx) || this.add.image(p.x, p.y, 'px');
           img.setDepth(999).setScale(fx.r / 240, fx.r / 600).setAlpha(0.85); if (fx.tint) img.setTint(fx.tint);
           this.zones.push({ x: p.x, y: p.y, rx: fx.r, ry: fx.r * 0.35, dmg: fx.dmg, t: fx.ms, tick: 0, img, elem: fx.elem, root: fx.root });
+          if (SKF) SKF.impact(this, h, fx, p.x, p.y, { name, r: fx.r, n: 0 });
         } else if (t === 'taunt') {
           this.buffs.taunt = 3000; SFX.heroAtk(2, h.px, h.key); SFX.roar && SFX.cheer(h.px);
+          if (SKF) SKF.buffOn(this, h, name, { elem: 'blood' }, 3000);
           this.fx('impact_ring', h.x, h.y - 120, { s: 0.6, dur: 450, tint: 0xff5a3a, depth: h.y + 1001 });
           for (const m of this.monsters) if (!m.dead && Math.abs(m.x - h.x) < 500) { m.showEmote('anger', 900); m.face = Math.sign(h.x - m.x) || 1; if (!m.def.boss && Math.abs(m.x - h.x) < 320 && m.state !== 'down' && m.state !== 'enter') { m.state = 'hurt'; m.st = 0; m.stun = Math.max(m.stun || 0, 900); m.vx = m.vy = 0; } }   // ✏️ 2026-11-22 가까운 적 0.9초 기절
           h.showEmote('anger', 800);
         } else if (t === 'shout') {
           this.buffs.shout = 8000; SFX.heroAtk(2, h.px, h.key); SFX.ui('use_scroll');
+          if (SKF) SKF.buffOn(this, h, name, { elem: 'fire' }, 8000);
           this.fx('levelup_burst', h.x, h.y - 120, { s: 0.5, dur: 600, tint: 0xff7050, depth: h.y + 1001 });
           this.floatText(h.x, h.y - 280, '공격력 +20%', '#ff9a6a', 30);
         }
@@ -2792,6 +2828,7 @@ class Game extends Phaser.Scene {
     for (const k in this.buffs) if (this.buffs[k] > 0) this.buffs[k] -= dt;
     if (this.rushT > 0) this.rushT -= dt;   // 🆕 피의 기세
     this.cds = this.cds.map(c => Math.max(0, c - dt));
+    if (typeof SkillFeel !== 'undefined') SkillFeel.update(this, dt);   // 🆕 2026-12-05 켜진 효과 표시
     const inp = this.readInput();
     this.lastInp = inp;   // 🆕 2026-11-25 숨은 길 입구에서 위로 밀기
     // 🆕 멈춘 대사 장면: 주인공은 멈춰 서고(입력 무시), 몬스터·시간 제한도 멈춘다
