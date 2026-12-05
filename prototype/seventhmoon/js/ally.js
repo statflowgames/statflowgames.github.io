@@ -32,6 +32,9 @@ class Ally extends Actor {
     SFX.heroKO(this.px, this.key);
   }
   get cmd() { return this.scene.allyCmd; }
+  // 🆕 2026-12-05 동료가 둘이면 똑같이 계산해서 한 몸처럼 겹쳐 다녔다 → 둘째(slot 1)는 자리·목표·박자를 따로
+  get lane() { return this.slot || 0; }
+  mate() { return (this.scene.allies || []).find(a => a !== this && a.state !== 'down' && !a.dead) || null; }
   toIdle() { this.state = 'idle'; this.st = 0; this.play('idle', 120); this.setHead(null); }
   pickTarget() {
     const sc = this.scene, h = sc.hero;
@@ -45,6 +48,8 @@ class Ally extends Actor {
       const self = Math.abs(m.x - this.x) + Math.abs(m.y - this.y) * 2;
       if (m.tgt === this || self < 260) d = Math.min(d, self * 0.8);
       else if (d >= limit) continue;
+      // 🆕 다른 동료가 이미 붙은 적은 덜 고른다 (적이 여럿이면 흩어져 싸운다)
+      const mt = this.mate(); if (mt && mt.tgt === m) d = d * 1.6 + 60;
       if (d < bd) { bd = d; best = m; }
     }
     return best;
@@ -81,13 +86,24 @@ class Ally extends Actor {
       return;
     }
     // 대기·이동: 목표를 고르고 다가가 때린다
-    if (this.retarget <= 0 || !this.tgt || this.tgt.dead) { this.tgt = this.pickTarget(); this.retarget = 500; }
+    const ln = this.lane, mt = this.mate();
+    if (this.retarget <= 0 || !this.tgt || this.tgt.dead) { this.tgt = this.pickTarget(); this.retarget = ln ? 640 : 500; }
     const t = this.tgt, ranged = this.cls.ranged;
     let gx, gy;
     if (t) {
-      const want = ranged ? 280 : (t.kind === 'barkhaul' ? 180 : 105);
-      const side = Math.sign(this.x - t.x) || -h.face;
-      gx = t.x + side * want; gy = t.y + (ranged ? 0 : (this.y > t.y ? 6 : -6));
+      let want = ranged ? 280 : (t.kind === 'barkhaul' ? 180 : 105);
+      let side = Math.sign(this.x - t.x) || -h.face;
+      let dy = ranged ? 0 : (this.y > t.y ? 6 : -6);
+      // 🆕 같은 적을 노리면 둘째는 자리를 비켜 선다
+      //   원거리: 더 뒤에서, 위쪽 깊이 · 근접: 이미 적 반대편이면 양쪽에서 끼고,
+      //   같은 쪽이면 한 걸음 뒤(근접 사거리 150~175 안) + 첫째와 반대 깊이(맞는 범위 dz 34 안)
+      //   (반대편까지 돌아가게 했더니 가는 동안 공격을 절반밖에 못 했다)
+      if (ln && mt && mt.tgt === t) {
+        if (ranged) { want += 90; dy = -22; }
+        else if (!mt.cls.ranged && Math.sign(mt.x - t.x) === side) { want += 44; dy = mt.y > t.y ? -26 : 26; }
+        else dy = 14;
+      } else if (ln) dy += ranged ? -14 : 10;
+      gx = t.x + side * want; gy = Phaser.Math.Clamp(t.y + dy, FLOOR_TOP, FLOOR_BOT);
       const dx = t.x - this.x, inRange = Math.abs(Math.abs(dx) - want) < 50 && Math.abs(t.y - this.y) < 28;
       if (inRange && this.cool <= 0 && t.state !== 'down') {
         this.face = Math.sign(dx) || this.face;
@@ -96,7 +112,7 @@ class Ally extends Actor {
         const a = this.atkSet[k];
         this.state = 'atk'; this.st = 0; this.atk = a; this.atkName = k; this.hitSet.clear(); this.fired = false;
         this.replay(a.clip, 40);
-        this.cool = this.step % 4 === 0 ? 900 : a.dur + 120;
+        this.cool = (this.step % 4 === 0 ? 900 : a.dur + 120) + (ln ? 90 : 0);   // 🆕 둘째는 박자를 살짝 늦춰 동시에 휘두르지 않게
         if (a.lunge && !ranged) sc.time.delayedCall(Math.max(0, a.hit[0] - 30), () => { if (this.state === 'atk' && this.atk === a) this.vx = this.face * a.lunge * 0.8; });
         if (!a.proj && a.swing) sc.time.delayedCall(Math.max(0, a.hit[0] - 30), () => { if (this.state === 'atk' && this.atk === a) { SFX.swing(a.fin, this.px, 'blade'); sc.swingFx(this, a); } });
         this.physics(dt);
@@ -104,13 +120,18 @@ class Ally extends Actor {
       }
     } else {
       // 따라가기: 주인공 뒤쪽 비스듬히
-      const back = this.cmd === 'heal' ? 170 : 120;
-      gx = h.x - h.face * back; gy = Phaser.Math.Clamp(h.y + 46, FLOOR_TOP, FLOOR_BOT);
+      const back = (this.cmd === 'heal' ? 170 : 120) + (ln ? 95 : 0);   // 🆕 둘째는 한 걸음 더 뒤, 주인공 위쪽 깊이에 선다
+      gx = h.x - h.face * back; gy = Phaser.Math.Clamp(h.y + (ln ? -38 : 46), FLOOR_TOP, FLOOR_BOT);
+    }
+    // 🆕 그래도 붙어 있으면 서로 밀어낸다 (몸이 겹쳐 보이지 않게)
+    if (mt && ln) {
+      const ox = this.x - mt.x, oy = this.y - mt.y;
+      if (Math.abs(ox) < 70 && Math.abs(oy) < 30) { gx += (Math.sign(ox) || -h.face) * 60; gy = Phaser.Math.Clamp(gy + (Math.sign(oy) || -1) * 24, FLOOR_TOP, FLOOR_BOT); }
     }
     const dx = gx - this.x, dy = gy - this.y, d = Math.hypot(dx, dy * 1.5);
     if (d > 26) {
       const run = d > 320;
-      const sp = run ? 340 : 210;
+      const sp = (run ? 340 : 210) * (ln ? 0.93 : 1);   // 🆕 걸음 빠르기도 살짝 달리해 발이 맞지 않게
       this.vx = dx / d * sp; this.vy = Phaser.Math.Clamp(dy / Math.max(1, d) * sp, -150, 150);
       this.face = t ? (Math.sign(t.x - this.x) || this.face) : (Math.sign(dx) || this.face);
       this.state = 'move'; this.play(run ? 'run' : 'walk', 120);

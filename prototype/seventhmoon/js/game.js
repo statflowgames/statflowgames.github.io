@@ -1,6 +1,7 @@
 // 일곱 번째 달 — 스테이지 전투 (데이터: js/data/campaign.js 의 STAGES)
 const W = 1280, H = 720;
-const Q = new URLSearchParams(location.search);
+// ✏️ 2026-12-04 공개 체험판(window.BM_DEMO)에서는 개발용 주소 옵션(?stage ?ch ?god …)을 막고 소리·언어·키보드만 받는다
+const Q = new URLSearchParams(typeof window !== 'undefined' && window.BM_DEMO ? (location.search.match(/[?&](mute|silent|kb|lang=[^&]*)(?=&|$)/g) || []).map(x => x.slice(1)).join('&') : location.search);
 // 🆕 2026-11-25 배포 버전(스크립트 꼬리표 ?v=) — 그림 목록(manifest)도 같은 꼬리표로 불러 옛 목록이 캐시에 남지 않게
 const BUILD_V = ((document.currentScript && document.currentScript.src.match(/[?&]v=(\d+)/)) || [])[1] || '';
 let STAGE_W = 6600;

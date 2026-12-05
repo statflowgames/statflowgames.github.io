@@ -13,6 +13,7 @@ class Title extends Phaser.Scene {
   preload() { Save.fixSlot(); Assets.preloadFor(this, Assets.forTitle(Save.has() ? Save.load() : null)); }   // ✏️ 2026-12-03 fixSlot: 빈 슬롯에서 새로 시작하다 그만뒀으면 원래 모험으로
   create(data) {
     this.t = 0; this.rig = null; this.layers = null;
+    if (typeof Demo !== 'undefined') this.time.delayedCall(0, () => Demo.badge(this));   // 🆕 2026-12-04 공개 체험판 표시
     if (data && data.pick) this.time.delayedCall(60, () => this.pickHero());   // 🆕 2026-11-28 체험을 마치고 돌아오면 직업 선택을 다시 연다
     // 🆕 2026-11-26 타이틀 전용 겹 그림 (tools/import_title_v2.py). 없으면(또는 ?oldtitle) 예전 화면
     if (this.textures.exists('title/sky') && !Q.has('oldtitle')) return this.createArt();
@@ -290,7 +291,7 @@ class Title extends Phaser.Scene {
 // ---------------------------------------------------------------------------
 class MapScene extends Phaser.Scene {
   constructor() { super('map'); }
-  init(d) { this.after = d && d.after; this.view = (d && d.ch) || null; this.sel = null; }
+  init(d) { this.after = d && d.after; this.view = (d && d.ch) || null; this.sel = null; this.demoEnd = !!(d && d.demoEnd); }   // ✏️ 2026-12-04 demoEnd: 체험판 끝 안내
   preload() { const s = Save.data || Save.load(); Assets.preloadFor(this, Assets.forMap(s, this.view || (s ? s.ch : 1))); }
   create() {
     const s = Save.data || Save.load();
@@ -298,6 +299,7 @@ class MapScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#1a120a');
     const ch = this.view || s.ch;
     this.ch = ch;
+    if (this.demoEnd && typeof Demo !== 'undefined') this.time.delayedCall(400, () => Demo.end(this));   // 🆕 2026-12-04 공개 체험판: 1장 끝
     const C = CHAPTERS[ch - 1];
     const m = UI.img(this, W / 2, H / 2, C.map) || UI.img(this, W / 2, H / 2, 'map/c1');
     const k = 0.84;
@@ -339,7 +341,7 @@ class MapScene extends Phaser.Scene {
     const moons = Object.keys(s.moons).length;
     c.add(UI.text(this, W - 110, 232, (this.ch || s.ch) >= 7 ? tf('흑월 씨앗 {0}/6', Object.keys(s.seeds || {}).length) : tf('월석 {0}/6', moons), 20, '#d8c8ff').setOrigin(0.5, 0));
     if (towerOpen(s)) c.add(UI.button(this, W - 110, 300, '탑 · 도전', () => this.scene.start('towergate'), { w: 180, h: 56, size: 22, col: 0x4a2a7a }));
-    else c.add(UI.text(this, W - 110, 286, '심연의 탑\n1장을 깨면 열려요', 15, '#8a7a98', { align: 'center' }).setOrigin(0.5, 0));
+    else c.add(UI.text(this, W - 110, 286, typeof Demo !== 'undefined' && Demo.on ? '심연의 탑\n정식판에서 열려요' : '심연의 탑\n1장을 깨면 열려요', 15, '#8a7a98', { align: 'center' }).setOrigin(0.5, 0));
     c.add(UI.button(this, W - 110, 370, '💾 저장하기', () => UI.saveNow(this), { w: 180, h: 46, size: 20, col: 0x2a6a3a }));   // 🆕 2026-11-26
     this.hud = c;
   }
@@ -521,6 +523,7 @@ class MapScene extends Phaser.Scene {
     }
     const finish = () => {
       if (node && node.type === 'boss' && ch === s.ch) {
+        if (typeof Demo !== 'undefined' && Demo.stopAt(ch)) { Save.write(); return this.scene.restart({ ch, demoEnd: true }); }   // 🆕 2026-12-04 공개 체험판: 1장까지
         if (ch === 6) return this.finalEnding();
         if (ch === 12) return this.part2Ending();
         s.ch = Math.min(12, s.ch + 1); Save.write();
@@ -1703,7 +1706,7 @@ class Credits extends Phaser.Scene {
 // ---------------------------------------------------------------------------
 // 심연의 탑 입구
 // ---------------------------------------------------------------------------
-function towerOpen(s) { return s && (s.ch > 1 || (s.cleared.c1 || []).includes('boss')); }
+function towerOpen(s) { return !(typeof Demo !== 'undefined' && Demo.on) && s && (s.ch > 1 || (s.cleared.c1 || []).includes('boss')); }   // ✏️ 2026-12-04 공개 체험판에선 닫힘
 class TowerGate extends Phaser.Scene {
   constructor() { super('towergate'); }
   preload() { Assets.preloadFor(this, ['bg/abyss_far', 'bg/far', ...Assets.icons(), ...HERO_KEYS.map(k => 'portrait/' + k)]); }   // ✏️ 2026-12-03 명예의 전당 얼굴
