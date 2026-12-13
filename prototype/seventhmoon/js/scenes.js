@@ -1739,7 +1739,7 @@ class TowerGate extends Phaser.Scene {
     const ttl = towerTitle(s.tower.best), wk0 = weekKey(), wkNow = s.tower.wk === wk0 ? (s.tower.weekBest || 0) : 0, wkLast = s.tower.wk === wk0 ? (s.tower.lastWeek || 0) : s.tower.wk === wk0 - 1 ? (s.tower.weekBest || 0) : 0;
     UI.text(this, W / 2 + 80, 254, tf('최고 기록  {0}층', s.tower.best) + (ttl ? '  「' + tr(ttl) + '」' : ''), 34, '#ffe27a', { bold: true, st: 6 }).setOrigin(0.5);
     if (wkNow || wkLast) UI.text(this, W / 2 + 80, 287, tf('이번 주 {0}층  ·  지난주 {1}층', wkNow, wkLast), 17, '#c8b8e0').setOrigin(0.5);
-    const ally = '동료는 출발할 때 운명의 수레바퀴로';   // ✏️ 2026-12-04
+    const ally = '동료는 출발할 때 달의 궤도로';   // ✏️ 2026-12-04
     UI.text(this, W / 2 + 80, 314, `${DB.heroes[s.hero].name} Lv.${s.lv} · ${ally}`, 20, '#c8b8e0').setOrigin(0.5);
     const cps = towerCheckpoints(s.tower.best);
     UI.text(this, W / 2 + 80, 350, '시작할 층', 22, '#d8c8ff').setOrigin(0.5);

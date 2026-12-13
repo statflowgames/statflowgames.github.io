@@ -95,7 +95,8 @@ const Cinema = {
     const fs0 = face.scale;
     const glint = sc.add.graphics().setVisible(false);
     const tx = art ? 900 : 820;
-    const t1 = sc.add.text(tx, 330, aw, { fontFamily: 'serif', fontSize: 80, color: sig.css, stroke: sig.edge, strokeThickness: 11 }).setOrigin(0.5).setAlpha(0).setScale(2.4);
+    const t1 = sc.add.text(tx, 330, aw, { fontFamily: 'serif', fontSize: 80, color: sig.css, stroke: sig.edge, strokeThickness: 11 }).setOrigin(0.5).setAlpha(0);
+    const ts = Math.min(1, 690 / t1.width); t1.setScale(ts * 2.4);   // ✏️ 2026-12-07 긴 이름(영어 Three-Moon Descent 등)이 화면 오른쪽에서 잘리지 않게 줄인다
     const t2 = sc.add.text(tx, 410, tf('{0} · 각성기', DB.heroes[key].name), { fontFamily: 'sans-serif', fontSize: 26, color: '#fff', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setAlpha(0);
     const flash = sc.add.rectangle(0, 0, W, H, 0xffffff, 0).setOrigin(0);
     c.add([dim, bandC, face, glint, t1, t2, flash]);
@@ -103,7 +104,7 @@ const Cinema = {
     sc.tweens.add({ targets: bandC, x: 0, duration: S(150), ease: 'Cubic.out' });
     sc.tweens.add({ targets: face, x: art ? 350 : 330, duration: S(200), delay: S(70), ease: 'Back.out' });
     sc.tweens.add({ targets: face, scale: { from: fs0 * 1.18, to: fs0 }, duration: S(260), delay: S(70) });
-    sc.tweens.add({ targets: t1, alpha: 1, scale: 1, duration: S(150), delay: S(230), ease: 'Back.out', onComplete: () => sc.cameras.main.shake(short ? 80 : 130, 0.008) });
+    sc.tweens.add({ targets: t1, alpha: 1, scale: ts, duration: S(150), delay: S(230), ease: 'Back.out', onComplete: () => sc.cameras.main.shake(short ? 80 : 130, 0.008) });
     sc.tweens.add({ targets: t2, alpha: 1, duration: S(120), delay: S(330) });
     sc.tweens.add({ targets: flash, fillAlpha: { from: 0, to: 0.85 }, duration: S(90), delay: dur - S(150), yoyo: true });
     // 속도선 + 눈 번쩍
@@ -160,6 +161,7 @@ const Cinema = {
     card.add(cg);
     const label = sc.add.text(80, 446, d.mid ? '중간 보스' : kind === 'void_shadow' ? '숨은 보스' : tf('{0}장 보스', sc.ch), { fontFamily: 'sans-serif', fontSize: 22, color: colCss });
     const name = sc.add.text(80, 508, d.ko, { fontFamily: 'serif', fontSize: 58, color: '#f6ffd8', stroke: '#1d0a2a', strokeThickness: 9 }).setOrigin(0, 0.5);
+    UI.fit(name, 600, 0.5); const ns = name.scaleX;   // ✏️ 2026-12-07 긴 보스 이름이 이름표 밖으로 나가지 않게
     const epi = sc.add.text(84, 550, BOSS_EPITHET[kind] || '', { fontFamily: 'sans-serif', fontSize: 22, color: '#e8dcff', stroke: '#000', strokeThickness: 4 });
     card.add([label, name, epi]);
     const gd = typeof BOSS_GIMMICK_DEF !== 'undefined' && BossGimmicks.on() && BOSS_GIMMICK_DEF[kind];
@@ -213,8 +215,8 @@ const Cinema = {
       if (!named && t >= T.name) {
         named = true;
         sc.tweens.add({ targets: card, x: 0, duration: 220, ease: 'Cubic.out' });
-        name.setScale(1.9).setAlpha(0);
-        sc.tweens.add({ targets: name, scale: 1, alpha: 1, duration: 170, delay: 120, ease: 'Back.out', onComplete: () => cam.shake(120, 0.006) });
+        name.setScale(1.9 * ns).setAlpha(0);
+        sc.tweens.add({ targets: name, scale: ns, alpha: 1, duration: 170, delay: 120, ease: 'Back.out', onComplete: () => cam.shake(120, 0.006) });
         if (art) sc.tweens.add({ targets: art, x: W - 380, duration: 260, ease: 'Back.out' });
       }
       if (t >= T.back) {

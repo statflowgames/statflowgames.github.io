@@ -2222,6 +2222,7 @@ class Game extends Phaser.Scene {
     else if (ck.endsWith('cutin')) face.setScale(230 / face.height);
     c.add(face);
     const t1 = this.add.text(W + 300, 320, aw, { fontFamily: 'serif', fontSize: 76, color: signature.css, stroke: signature.edge, strokeThickness: 10 }).setOrigin(0.5);
+    UI.fit(t1, 760, 0.3);   // ✏️ 2026-12-07 긴 이름이 잘리지 않게
     const t2 = this.add.text(W + 300, 395, '각성기', { fontFamily: 'sans-serif', fontSize: 26, color: '#fff' }).setOrigin(0.5);
     c.add(t1); c.add(t2);
     this.tweens.add({ targets: face, x: 300, duration: 220, ease: 'Cubic.out' });
@@ -2916,6 +2917,14 @@ window.game = new Phaser.Game({
   input: { activePointers: 4 },
   render: { antialias: true },
 });
+
+// 🆕 2026-12-07 홈으로 나갔다 돌아오면 가끔 화면이 세로 폭만큼 줄어든 채 굳던 것 고침
+//   Phaser는 화면이 돌 때 부모 크기를 다시 재지 않고 refresh()해서 예전(세로) 크기로 맞춘 뒤 크기만 새 값으로 적어 둔다
+//   → 다음 검사에서 '바뀐 것 없음'이 되어 영영 안 돌아온다. 그래서 refresh 전에 항상 부모 크기부터 잰다
+(function fixRefresh() {
+  const sm = game.scale, orig = sm.refresh;
+  sm.refresh = function (w, h) { if (this.canvas && this.parent) this.getParentBounds(); return orig.call(this, w, h); };
+})();
 
 // 테스트용: 숨은 창에서도 프레임을 직접 진행한다
 window.step = async (n = 1, dt = 16.6) => { window._t = Math.max(window._t || 0, performance.now()); for (let i = 0; i < n; i++) { window._t += dt; game.step(window._t, dt); if (i % 20 === 19) await new Promise(r => setTimeout(r, 0)); } };
