@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#f3ece0" />
-  <meta name="description" content="물감 블록을 겹쳐서 색을 섞고, 완성 그림과 똑같이 칠하는 두뇌 퍼즐" />
+  <meta name="description" content="물감 블록을 겹쳐 그림을 완성하거나 무한 모드에서 색을 섞어 연쇄 폭발을 만드는 퍼즐" />
   <title>물감 블록</title>
   <link rel="icon" href="img/favicon.png" type="image/png" />
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=1117202354" />
+  <link rel="stylesheet" href="endless.css?v=1216" />
 </head>
 <body>
   <div id="app">
@@ -24,10 +25,11 @@
       <button id="bHint" class="ib hint" aria-label="힌트"></button>
     </header>
     <canvas id="cv" class="off"></canvas>
+    <section id="endless" class="off"></section>
     <div id="coach" class="off"></div>
     <div id="toast"></div>
     <div id="layer" class="off"></div>
   </div>
-  <script type="module" src="js/main.js?v=1117202354"></script>
+  <script type="module" src="js/main.js?v=1216"></script>
 </body>
 </html>

@@ -4,13 +4,15 @@ import { Sound } from './audio.js?v=1117202354';
 import { initLang, setLang, getLang, tr, tf, LANGS, LANG_NAMES } from './i18n.js?v=1117202354';
 import { loadAll, imgUrl } from './assets.js?v=1117202354';
 import { LOGOS } from './logos.js?v=1117202354';
+import { EndlessView, guide } from './endless-view.js';
+import { words } from './endless-words.js';
 
 const $ = s => document.querySelector(s);
 const layer = $('#layer'), hud = $('#hud'), cv = $('#cv'), coach = $('#coach'), toastEl = $('#toast');
 
 // ---------- 저장 ----------
 const SAVE_KEY = 'paintblocks.v1';
-const fresh = () => ({ stars: {}, times: {}, sound: true, daily: {}, seen: {}, lang: null });
+const fresh = () => ({ stars: {}, times: {}, sound: true, daily: {}, seen: {}, lang: null, best: 0, run: null });
 let save = (() => {
   try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { return fresh(); }
 })();
@@ -48,23 +50,72 @@ function applyStaticText() {
 }
 
 // ---------- 게임 ----------
-let mode = null; // { kind: 'stage', i } | { kind: 'daily', date }
+let mode = null; // { kind: 'stage', i } | { kind: 'daily', date } | { kind: 'endless' }
 const game = new Game(cv, {
   onWin, toast,
   onChange() { $('#bUndo').disabled = !game.canUndo; },
 });
 
+const endless = new EndlessView($('#endless'), {
+  menuIcon: IC.menu,
+  menu: showMenu,
+  help: () => showEndlessHelp(closeLayer),
+  save(run, over) {
+    save.best = Math.max(save.best, run.score);
+    save.run = over ? null : run;
+    persist();
+  },
+  over(run) {
+    Sound.play('back');
+    const el = screen(`
+      <div class="card end-result">
+        <img class="mascot cheer" src="${imgUrl('mascot-cheer')}" alt="">
+        <h2>${words().over}</h2>
+        <strong>${run.score.toLocaleString(getLang())}</strong>
+        <p class="meta">${words().best} ${save.best.toLocaleString(getLang())} · ${run.combo} COMBO</p>
+        <div class="row">
+          <button class="btn sm" data-a="title">${esc(tr('처음으로'))}</button>
+          <button class="btn sm primary" data-a="again">${esc(tr('다시'))}</button>
+        </div>
+      </div>`, 'dim');
+    el.onclick = e => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'title') showTitle();
+      if (a === 'again') play({ kind: 'endless' });
+    };
+  },
+});
+
+function showEndlessHelp(back) {
+  const t = words();
+  const el = screen(`
+    <div class="card help end-help">
+      <h2>${t.name}</h2>
+      <p>${t.drag}</p>
+      <p>${t.blocked}</p>
+      <p>${t.mix}</p>
+      ${guide()}
+      <p>${t.chain}</p>
+      <p><i class="ink ink7">★</i> ${t.rainbow}</p>
+      <div class="row"><button class="btn primary">${esc(tr('알겠어요'))}</button></div>
+    </div>`, 'dim');
+  el.onclick = e => { if (e.target === el || e.target.closest('button')) back(); };
+}
+
 function hudTitle() {
   if (!mode) return;
+  if (mode.kind === 'endless') return endless.translate();
   $('#lvTitle').innerHTML = mode.kind === 'stage'
     ? `<b>${label(mode.i)}</b><span>${esc(chName(Math.floor(mode.i / PER)))}</span>`
     : `<b>${esc(tr('오늘의 그림'))}</b><span>${mode.date.slice(5).replace('-', '.')}</span>`;
 }
 
 function play(m) {
+  leaveGame();
   mode = m;
-  const puz = m.kind === 'stage' ? stage(m.i) : getDaily(m.date);
   closeLayer();
+  if (m.kind === 'endless') return endless.start(save.run, save.best);
+  const puz = m.kind === 'stage' ? stage(m.i) : getDaily(m.date);
   hud.classList.remove('off'); cv.classList.remove('off');
   hudTitle();
   game.load(puz);
@@ -136,7 +187,14 @@ function screen(html, cls = '') {
   return layer.firstElementChild;
 }
 function closeLayer() { layer.innerHTML = ''; layer.classList.add('off'); }
-function leaveGame() { game.active = false; hud.classList.add('off'); cv.classList.add('off'); hideCoach(); }
+function leaveGame() {
+  mode = null;
+  game.active = false;
+  hud.classList.add('off');
+  cv.classList.add('off');
+  endless.el.classList.add('off');
+  hideCoach();
+}
 const soundLabel = () => esc(save.sound ? tr('소리 켜짐') : tr('소리 꺼짐'));
 
 function showTitle() {
@@ -151,6 +209,15 @@ function showTitle() {
       <p>${esc(tr('겹치면 색이 섞이는 두뇌 퍼즐'))}</p>
     </div>
     <div class="menu">
+      <button class="btn big endless" data-a="endless">
+        <svg viewBox="0 0 40 26" fill="none" stroke-width="5" stroke-linecap="round" aria-hidden="true">
+          <path d="M20 13C7 -7 -5 24 11 21Q16 21 20 13" stroke="#ffbe49"/>
+          <path d="M20 13C33 -7 45 24 29 21Q24 21 20 13" stroke="#9ddaf9"/>
+          <path d="M15 7L25 19" stroke="#ff887a"/>
+        </svg>
+        ${words().name}
+        ${save.run?.turns ? `<small>▶ ${save.run.score.toLocaleString(getLang())}</small>` : ''}
+      </button>
       ${nx >= 0
         ? `<button class="btn big primary" data-a="go">${esc(nx === 0 ? tr('시작하기') : tf('이어하기 · {s}', { s: label(nx) }))}</button>`
         : `<button class="btn big primary" data-a="daily">${esc(tr('오늘의 그림'))}</button>`}
@@ -167,6 +234,7 @@ function showTitle() {
     if (!a) return;
     Sound.unlock(); Sound.play('click');
     if (a === 'go') play({ kind: 'stage', i: nx });
+    if (a === 'endless') play({ kind: 'endless' });
     if (a === 'levels') showLevels(nx);
     if (a === 'daily') play({ kind: 'daily', date: today });
     if (a === 'help') showHelp(showTitle);
@@ -250,20 +318,45 @@ function showHelp(back) {
         <p>${chip(1)}+${chip(2)}+${chip(4)}=${chip(7)} ${esc(tr('고동'))}</p>
       </div>
       <p class="meta">${esc(tr('같은 색끼리 겹치면 색이 그대로예요. 힌트를 쓰면 별이 하나씩 줄어요.'))}</p>
-      <div class="row"><button class="btn sm primary" data-a="ok">${esc(tr('알겠어요'))}</button></div>
+      <div class="row">
+        ${back === showTitle ? `<button class="btn sm endless" data-a="guide">${words().name}</button>` : ''}
+        <button class="btn sm primary" data-a="ok">${esc(tr('알겠어요'))}</button>
+      </div>
     </div>`, 'dim');
   el.onclick = e => {
+    if (e.target.closest('[data-a="guide"]')) return showEndlessHelp(back);
     if (e.target.closest('[data-a]') || e.target === el) { Sound.play('click'); back(); }
   };
 }
 
+function confirmRestart() {
+  const el = screen(`
+    <div class="card">
+      <h2>${words().restart}</h2>
+      <div class="row">
+        <button class="btn sm" data-a="resume">${esc(tr('계속하기'))}</button>
+        <button class="btn sm primary" data-a="again">${esc(tr('다시'))}</button>
+      </div>
+    </div>`, 'dim');
+  el.onclick = e => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'resume' || e.target === el) closeLayer();
+    if (a === 'again') {
+      save.run = null;
+      play({ kind: 'endless' });
+    }
+  };
+}
+
 function showMenu() {
-  if (game.won) return;
+  const free = mode?.kind === 'endless';
+  if (free ? endless.busy : game.won) return;
   const el = screen(`
     <div class="card pause">
       <h2>${esc(tr('잠깐 멈춤'))}</h2>
       <button class="btn" data-a="resume">${esc(tr('계속하기'))}</button>
-      <button class="btn" data-a="levels">${esc(tr('스테이지 목록'))}</button>
+      ${free ? `<button class="btn" data-a="restart">${esc(tr('다시'))}</button>`
+        : `<button class="btn" data-a="levels">${esc(tr('스테이지 목록'))}</button>`}
       <button class="btn" data-a="help">${esc(tr('하는 법'))}</button>
       <button class="btn" data-a="sound">${soundLabel()}</button>
       <button class="btn" data-a="lang">${IC.globe}<span>${esc(LANG_NAMES[getLang()])}</span></button>
@@ -274,8 +367,9 @@ function showMenu() {
     if (!a && e.target !== el) return;
     Sound.play('click');
     if (!a || a === 'resume') closeLayer();
+    if (a === 'restart') confirmRestart();
     if (a === 'levels') showLevels(mode.kind === 'stage' ? mode.i : 0);
-    if (a === 'help') showHelp(closeLayer);
+    if (a === 'help') free ? showEndlessHelp(closeLayer) : showHelp(closeLayer);
     if (a === 'sound') { save.sound = !save.sound; Sound.set(save.sound); persist(); showMenu(); }
     if (a === 'lang') showLangs(showMenu);
     if (a === 'title') showTitle();
@@ -312,7 +406,12 @@ $('#bHint').onclick = () => {
   else if (game.hints === 1) toast('힌트를 쓰면 별이 하나 줄어요');
 };
 window.addEventListener('keydown', e => {
-  if (!game.active || !layer.classList.contains('off')) return;
+  if (!layer.classList.contains('off')) return;
+  if (mode?.kind === 'endless') {
+    if (e.key === 'Escape') endless.open(showMenu);
+    return;
+  }
+  if (!game.active) return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); game.undo(); }
   else if (k === 'z' || k === 'backspace') game.undo();
@@ -322,7 +421,7 @@ window.addEventListener('keydown', e => {
 
 // 테스트용 손잡이
 window.__pb = {
-  game, play, showTitle, showLevels, showHelp, showMenu, save: () => save,
+  game, endless, play, showTitle, showLevels, showHelp, showMenu, save: () => save,
   start: i => play({ kind: 'stage', i }),
   solve() { while (game.hint()); },
   lang: async l => { await setLang(l); applyStaticText(); hudTitle(); },
@@ -333,5 +432,6 @@ window.__pb = {
   await Promise.all([initLang(save.lang), loadAll()]);
   applyStaticText();
   game.resize();
-  showTitle();
+  if (location.hash === '#endless') play({ kind: 'endless' });
+  else showTitle();
 })();
