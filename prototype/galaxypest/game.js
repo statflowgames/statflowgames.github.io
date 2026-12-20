@@ -188,7 +188,7 @@ function setupInput(canvas) {
   canvas.addEventListener('pointermove', e => {
     const q = Input.ptr; if (!q || q.id !== e.pointerId || G.state !== 'play') { if (q) { q.x = e.clientX; q.y = e.clientY; } return; }
     const k = 1.3 / Render.scale * (G.slowMul || 1);
-    G.p.x += (e.clientX - q.x) * k; G.p.y += (e.clientY - q.y) * k;
+    G.p.x += (e.clientX - q.x) * k / Render.pk(G.p.y); G.p.y += (e.clientY - q.y) * k;
     q.x = e.clientX; q.y = e.clientY;
   });
   const up = e => { if (Input.ptr && Input.ptr.id === e.pointerId) Input.ptr = null; };

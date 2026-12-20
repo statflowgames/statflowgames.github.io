@@ -6,13 +6,38 @@ const Render = (() => {
   let FD = "'Black Han Sans', sans-serif", FB = "'Jua', sans-serif";
   R.setFonts = (d, b) => { FD = d; FB = b; };
 
+  // ── 원근: 화면 위쪽이 멀리 있는 기울어진 판 ──
+  // 논리 좌표 (x, y) → 화면 (cx + (x - cx)·k, y). k = (y - yv) / (yn - yv): 위로 갈수록 작아지고 가운데로 모인다.
+  // 판정·움직임은 그대로 논리 좌표, 그릴 때만 바꾼다. 물체는 세워진 채(찌그러지지 않게) 크기만 줄인다.
+  const PV = { yv: -975, yn: 533, cx: 180 };
+  let bs = 1, shx = 0, shy = 0, floorZ = 0;
+  const pk = y => (y - PV.yv) / (PV.yn - PV.yv);
+  const ppx = (x, y) => PV.cx + (x - PV.cx) * pk(y);
+  function pj(x, y) { const k = pk(y); c.setTransform(bs * k, 0, 0, bs * k, bs * (ppx(x, y) - x * k + shx), bs * (y - y * k + shy)); }
+  function unpj() { c.setTransform(bs, 0, 0, bs, bs * shx, bs * shy); }
+  // 보스는 멀리 있어도 위압감이 줄지 않게 원근 축소를 일부만 적용
+  function pjBoss(b) { pj(b.x, b.y); const m = Math.pow(1 / Math.max(0.3, pk(b.y)), 0.6); c.translate(b.x, b.y); c.scale(m, m); c.translate(-b.x, -b.y); }
+  // 논리 직선을 화면에서 (살짝 휘는) 선으로
+  function projLine(x0, y0, x1, y1, n = 10) {
+    c.moveTo(ppx(x0, y0), y0);
+    for (let i = 1; i <= n; i++) { const f = i / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f; c.lineTo(ppx(x, y), y); }
+  }
+  // 세로 띠(경고 줄, 레이저)를 원근 사다리꼴로
+  function column(x, hw, y0, y1) {
+    c.beginPath();
+    c.moveTo(ppx(x - hw, y0), y0); c.lineTo(ppx(x + hw, y0), y0);
+    c.lineTo(ppx(x + hw, y1), y1); c.lineTo(ppx(x - hw, y1), y1); c.closePath();
+  }
+  R.pk = pk; R.px = ppx; R.pj = (x, y) => pj(x, y); R.unpj = () => unpj();
+  R.column = (x, hw, y0, y1) => column(x, hw, y0, y1);
+
   R.init = function () {
     cv = document.getElementById('game'); c = cv.getContext('2d');
     wrap = document.getElementById('wrap'); stage = document.getElementById('stage');
     for (let i = 0; i < 110; i++) G.stars.push({ x: rand(0, 360), y: rand(0, 800), z: rand(0.2, 1) });
     for (let i = 0; i < 4; i++) blobs.push({ x: rand(0, 360), y: rand(-200, 800), r: rand(90, 170), v: rand(6, 14) });
-    // 가장 가까운 층: 빠르게 스쳐 가는 먼지 (깊이감)
-    for (let i = 0; i < 12; i++) dust.push({ x: rand(0, 360), y: rand(0, 800), v: rand(380, 560), l: rand(10, 22) });
+    // 가장 가까운 층: 빠르게 스쳐 가는 먼지 (깊이감). 판이 위로 좁아지니 양옆으로 넓게 뿌린다
+    for (let i = 0; i < 16; i++) dust.push({ x: rand(-160, 520), y: rand(0, 800), v: rand(420, 600), l: rand(12, 26) });
     addEventListener('resize', R.resize); R.resize();
   };
   R.resize = function () {
@@ -23,6 +48,7 @@ const Render = (() => {
     stage.style.width = cw + 'px'; stage.style.height = ch + 'px';
     dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    PV.cx = G.W / 2; PV.yn = G.H * 0.82; PV.yv = -G.H * 1.15;
     if (skyS) R.makeSky(skyS);
   };
   R.makeSky = function (S) {
@@ -51,14 +77,15 @@ const Render = (() => {
       k.fillStyle = v; k.fillRect(0, 0, G.W, G.H);
     }
     props.length = 0;
-    for (let i = 0; i < 3 + depth * 3; i++) props.push({ x: rand(0, G.W), y: rand(-G.H, G.H), s: rand(0.6, 1.4), rot: rand(0, 6), v: rand(25, 60), w: S.world || 0 });
+    for (let i = 0; i < 5 + depth * 3; i++) props.push({ x: rand(-G.W * 0.45, G.W * 1.45), y: rand(-G.H, G.H), s: rand(0.8, 1.6), rot: rand(0, 6), v: rand(40, 70), w: S.world || 0 });
   };
   R.updateStars = function (dt) {
     const sp = G.state === 'play' && G.phase === 'warn' ? 3 : 1;
-    for (const s of G.stars) { s.y += (20 + s.z * 140) * dt * sp; if (s.y > G.H) { s.y = -2; s.x = rand(0, G.W); } }
+    for (const s of G.stars) { s.y += (8 + s.z * 34) * dt * sp; if (s.y > G.H) { s.y = -2; s.x = rand(0, G.W); } }
     for (const b of blobs) { b.y += b.v * dt; if (b.y - b.r > G.H) { b.y = -b.r; b.x = rand(0, G.W); } }
-    for (const d of dust) { d.y += d.v * dt * sp; if (d.y > G.H + 30) { d.y = -30; d.x = rand(0, G.W); } }
-    for (const p of props) { p.y += p.v * p.s * dt * sp; p.rot += dt * 0.3; if (p.y > G.H + 60) { p.y = -60; p.x = rand(0, G.W); } }
+    floorZ += 0.045 * dt * sp;
+    for (const d of dust) { const k = pk(d.y); d.y += d.v * k * k * dt * sp; if (d.y > G.H + 30) { d.y = -30; d.x = rand(-G.W * 0.45, G.W * 1.45); } }
+    for (const p of props) { const k = pk(p.y); p.y += p.v * k * k * dt * sp; p.rot += dt * 0.3; if (p.y > G.H + 60) { p.y = -60; p.x = rand(-G.W * 0.45, G.W * 1.45); } }
   };
 
   // 월드별 배경 소품 (뒤로 흘러가는 장식, 판정 없음)
@@ -76,7 +103,31 @@ const Render = (() => {
     p => { const k = 0.6 + 0.4 * Math.sin(G.time * 3 + p.x); Art.ell(c, 0, 0, 10, 10, 0, `rgba(255,45,85,${0.15 * k})`); Art.ell(c, 0, 0, 4, 4, 0, `rgba(255,120,150,${0.5 * k})`); c.strokeStyle = 'rgba(199,125,255,0.25)'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 16, 0, 6.3); c.stroke(); },
   ];
   function drawProps() {
-    for (const p of props) { c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(p.s, p.s); PROP[p.w](p); c.restore(); }
+    for (const p of props) { pj(p.x, p.y); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(p.s, p.s); PROP[p.w](p); }
+    unpj();
+  }
+  // 바닥 격자: 깊이(z)로 같은 간격 → 화면에서는 멀수록 촘촘. 가까이 다가오며 흐른다
+  function drawFloor() {
+    const W = G.W, H = G.H, tint = skyS ? skyS.sky[2] : '#7fe0ff';
+    const kTop = pk(0), kBot = pk(H + 2), zTop = 1 / kTop, zBot = 1 / kBot, dz = 0.034;
+    c.globalCompositeOperation = 'lighter'; c.strokeStyle = tint;
+    let z = zBot + dz - ((floorZ + zBot) % dz);
+    for (; z < zTop; z += dz) {
+      const k = 1 / z, y = PV.yv + (PV.yn - PV.yv) * k, f = (k - kTop) / (kBot - kTop);
+      c.globalAlpha = 0.04 + 0.2 * f * f; c.lineWidth = 0.7 + f * 1.0;
+      c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke();
+    }
+    c.lineWidth = 1; c.globalAlpha = 1;
+    const g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, tint + '00'); g.addColorStop(0.5, tint + '18'); g.addColorStop(1, tint + '48');
+    c.strokeStyle = g; c.beginPath();
+    for (let i = -9; i <= 9; i++) { const X = PV.cx + i * 44; c.moveTo(ppx(X, H + 2), H + 2); c.lineTo(ppx(X, 0), 0); }
+    c.stroke();
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    // 먼 곳 안개: 위쪽(멀리)을 하늘색으로 덮어 깊이를 준다
+    const sk = skyS ? skyS.sky[0] : '#0b0618', fg = c.createLinearGradient(0, 0, 0, H * 0.42);
+    fg.addColorStop(0, sk + 'cc'); fg.addColorStop(1, sk + '00');
+    c.fillStyle = fg; c.fillRect(0, 0, W, H * 0.42);
   }
 
   function txt(s, x, y, size, color, align = 'left', font = FD) {
@@ -103,17 +154,25 @@ const Render = (() => {
       c.fillRect(s.x, s.y, 1.4 * s.z + 0.4, len);
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    drawFloor();
     drawProps();
-    c.fillStyle = 'rgba(220,235,255,0.13)';
-    for (const d of dust) c.fillRect(d.x, d.y, 1.2, d.l);
+    c.strokeStyle = 'rgba(220,235,255,0.16)';
+    c.beginPath();
+    for (const d of dust) { const k = pk(d.y); c.lineWidth = 1.4 * k; c.moveTo(ppx(d.x, d.y), d.y); c.lineTo(ppx(d.x, d.y + d.l * k), d.y + d.l * k); }
+    c.stroke();
   }
   // 그림자: 화면 아래쪽(오른쪽 아래)으로 살짝 어긋난 어두운 타원 → 떠 있는 느낌
-  function shadow(x, y, r, k = 1) { Art.ell(c, x + r * 0.35 + 4, y + r * 0.55 + 8, r * 0.85 * k, r * 0.42 * k, 0, 'rgba(0,0,10,0.28)'); }
+  function shadow(x, y, r, k = 1) {
+    const sx = x + r * 0.25 + 5, sy = y + r * 0.7 + 16;
+    Art.ell(c, sx, sy, r * 1.0 * k, r * 0.46 * k, 0, 'rgba(0,0,12,0.16)');
+    Art.ell(c, sx, sy, r * 0.7 * k, r * 0.3 * k, 0, 'rgba(0,0,12,0.2)');
+  }
   function drawShadows() {
-    for (const e of G.enemies) if (!e.ghost && e.y > -20) shadow(e.x, e.y, e.r);
+    for (const e of G.enemies) if (!e.ghost && e.y > -20) { pj(e.x, e.y); shadow(e.x, e.y, e.r); }
     const B = G.boss;
-    if (B && !B.ghost) shadow(B.x, B.y, B.r * (B.def.scale || 1), B.entering ? 0.6 + 0.4 * Math.max(0, (B.y + 90) / 240) : 1);
-    if (G.p && G.state !== 'over') shadow(G.p.x, G.p.y, 16);
+    if (B && !B.ghost) { pjBoss(B); shadow(B.x, B.y, B.r * (B.def.scale || 1), B.entering ? 0.6 + 0.4 * Math.max(0, (B.y + 90) / 240) : 1); }
+    if (G.p && G.state !== 'over') { pj(G.p.x, G.p.y); shadow(G.p.x, G.p.y, 16); }
+    unpj();
   }
 
   // 공격 예고: 조준선, 다시 나타날 자리
@@ -121,18 +180,19 @@ const Render = (() => {
     const lines = e.aimLines || (e.aimLine != null ? [e.aimLine] : null);
     if (lines) {
       c.strokeStyle = `rgba(255,60,90,${0.35 + 0.3 * Math.sin(G.time * 30)})`; c.lineWidth = 2; c.setLineDash([8, 6]);
-      for (const a of lines) { c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + Math.cos(a) * 900, e.y + Math.sin(a) * 900); c.stroke(); }
+      for (const a of lines) { c.beginPath(); projLine(e.x, e.y, e.x + Math.cos(a) * 900, e.y + Math.sin(a) * 900, 16); c.stroke(); }
       c.setLineDash([]);
     }
     if (e.warnAt) {
       const k = 0.5 + 0.5 * Math.sin(G.time * 20);
       c.strokeStyle = `rgba(255,140,66,${0.5 + 0.4 * k})`; c.lineWidth = 2;
-      c.beginPath(); c.arc(e.warnAt.x, e.warnAt.y, 10 + k * 4, 0, Math.PI * 2); c.stroke();
+      pj(e.warnAt.x, e.warnAt.y); c.beginPath(); c.arc(e.warnAt.x, e.warnAt.y, 10 + k * 4, 0, Math.PI * 2); c.stroke(); unpj();
     }
   }
   function drawEnemy(e) {
-    if (e.def.thread) { c.strokeStyle = 'rgba(230,220,255,0.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(e.x, -10); c.lineTo(e.x, e.y - 8); c.stroke(); }
+    if (e.def.thread) { c.strokeStyle = 'rgba(230,220,255,0.35)'; c.lineWidth = 1; c.beginPath(); projLine(e.x, -10, e.x, e.y - 8, 6); c.stroke(); }
     drawTells(e);
+    pj(e.x, e.y);
     c.save(); c.translate(e.x, e.y);
     if (e.ghost) c.globalAlpha = 0.25;
     if (e.rotate && (e.vx || e.vy)) c.rotate(Math.atan2(e.vy, e.vx) - Math.PI / 2);
@@ -145,13 +205,15 @@ const Render = (() => {
       c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(e.x - 14, e.y + e.r + 6, 28, 3);
       c.fillStyle = '#ffd23f'; c.fillRect(e.x - 14, e.y + e.r + 6, 28 * Math.max(0, e.hp / e.maxHp), 3);
     }
+    unpj();
   }
   function drawBoss(b) {
     if (b.warn) {
       c.globalAlpha = 0.18 + 0.12 * Math.sin(G.time * 30); c.fillStyle = '#ff2d55';
-      c.fillRect(b.x - b.r, b.y, b.r * 2, G.H); c.globalAlpha = 1;
+      column(b.x, b.r, b.y, G.H); c.fill(); c.globalAlpha = 1;
     }
     drawTells(b);
+    pjBoss(b);
     c.save(); c.translate(b.x, b.y); c.scale(b.def.scale, b.def.scale);
     // 등장할 때 멀리서 다가오듯 작게 → 크게
     if (b.entering) { const k = 0.55 + 0.45 * Math.max(0, Math.min(1, (b.y + 90) / 240)); c.scale(k, k); }
@@ -170,10 +232,12 @@ const Render = (() => {
       c.globalCompositeOperation = 'source-over';
     }
     if (b.enraged) { c.globalCompositeOperation = 'lighter'; Art.ell(c, b.x, b.y, b.r * 1.3, b.r * 1.3, 0, `rgba(255,40,70,${0.1 + 0.08 * Math.sin(G.time * 12)})`); c.globalCompositeOperation = 'source-over'; }
+    unpj();
   }
   function drawBullets() {
     c.globalCompositeOperation = 'lighter';
     for (const b of G.pb) {
+      pj(b.x, b.y);
       if (b.homing && !b.sting) {
         c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.vy, b.vx));
         c.fillStyle = '#ff8c42'; c.fillRect(-6, -2, 12, 4); c.fillStyle = '#fff'; c.fillRect(2, -1, 5, 2); c.restore();
@@ -184,6 +248,7 @@ const Render = (() => {
     }
     c.globalCompositeOperation = 'source-over';
     for (const b of G.eb) {
+      pj(b.x, b.y);
       if (b.shape === 'sting') {
         c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.vy, b.vx));
         c.fillStyle = b.c; c.beginPath(); c.moveTo(9, 0); c.lineTo(-6, -4); c.lineTo(-6, 4); c.fill();
@@ -211,6 +276,7 @@ const Render = (() => {
         Art.ell(c, b.x, b.y, b.r * 0.55, b.r * 0.55, 0, '#fff');
       }
     }
+    unpj();
   }
   // 보급 상자
   function drawChest(it) {
@@ -224,21 +290,27 @@ const Render = (() => {
     const p = G.p;
     c.globalCompositeOperation = 'lighter';
     if (p.beam > 0) {
-      const w = p.beamW * (0.85 + 0.15 * Math.sin(G.time * 50)), top = 0, bot = p.y - 18;
-      const g = c.createLinearGradient(p.x - w, 0, p.x + w, 0);
-      g.addColorStop(0, 'rgba(255,240,120,0)'); g.addColorStop(0.35, 'rgba(255,220,90,0.35)'); g.addColorStop(0.5, 'rgba(255,255,230,0.95)');
-      g.addColorStop(0.65, 'rgba(255,220,90,0.35)'); g.addColorStop(1, 'rgba(255,240,120,0)');
-      c.fillStyle = g; c.fillRect(p.x - w, top, w * 2, bot - top);
-      Art.ell(c, p.x, bot, Math.min(16, w * 0.6), Math.min(10, w * 0.35), 0, 'rgba(255,250,200,0.8)');
+      const w = p.beamW * (0.85 + 0.15 * Math.sin(G.time * 50)), top = 0, bot = p.y - 18, N = 18;
+      // 멀어질수록 가늘어지는 광선: 몇 토막으로 나눠 토막마다 가로 그라데이션
+      for (let i = 0; i < N; i++) {
+        const y0 = top + (bot - top) * i / N, y1 = top + (bot - top) * (i + 1) / N, ym = (y0 + y1) / 2, k = pk(ym), xm = ppx(p.x, ym);
+        const g = c.createLinearGradient(xm - w * k, 0, xm + w * k, 0);
+        g.addColorStop(0, 'rgba(255,240,120,0)'); g.addColorStop(0.35, 'rgba(255,220,90,0.35)'); g.addColorStop(0.5, 'rgba(255,255,230,0.95)');
+        g.addColorStop(0.65, 'rgba(255,220,90,0.35)'); g.addColorStop(1, 'rgba(255,240,120,0)');
+        c.fillStyle = g; column(p.x, w, y0, y1 + 0.5); c.fill();
+      }
+      pj(p.x, bot); Art.ell(c, p.x, bot, Math.min(16, w * 0.6), Math.min(10, w * 0.35), 0, 'rgba(255,250,200,0.8)'); unpj();
     }
     if (p.flameL > 0) {
       const L = p.flameL, A = p.flameA;
+      pj(p.x, p.y);
       for (let i = 0; i < 9; i++) {
         const f = ((G.time * 3.2 + i / 9) % 1), d = 14 + f * L, sp = Math.sin(i * 7.3 + G.time * 20) * A * 0.7 * f;
         const x = p.x + Math.sin(sp) * d, y = p.y - 14 - Math.cos(sp) * d, r = 5 + f * L * Math.tan(A) * 0.55;
         Art.ell(c, x, y, r, r, 0, `rgba(255,${Math.round(200 - f * 140)},60,${0.38 * (1 - f)})`);
       }
       Art.ell(c, p.x, p.y - 18, 7, 9, 0, 'rgba(255,240,180,0.7)');
+      unpj();
     }
     c.globalCompositeOperation = 'source-over';
     const ns = Arms.saws(p);
@@ -246,11 +318,12 @@ const Render = (() => {
       const R = Arms.sawR(p), evo = p.ev.saw;
       for (let i = 0; i < ns; i++) {
         const a = p.sawA + i * Math.PI * 2 / ns, x = p.x + Math.cos(a) * R, y = p.y + Math.sin(a) * R;
-        c.save(); c.translate(x, y); c.rotate(G.time * 14);
+        pj(x, y); c.translate(x, y); c.rotate(G.time * 14);
         c.fillStyle = evo ? '#ffd23f' : '#cfd8e6'; c.beginPath();
         for (let k = 0; k < 16; k++) { const rr = k % 2 ? 7 : 11; const aa = k * Math.PI / 8; c.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); }
-        c.closePath(); c.fill(); Art.ell(c, 0, 0, 3.5, 3.5, 0, '#4a5568'); c.restore();
+        c.closePath(); c.fill(); Art.ell(c, 0, 0, 3.5, 3.5, 0, '#4a5568');
       }
+      unpj();
     }
     if (G.bolts.length) {
       c.globalCompositeOperation = 'lighter';
@@ -259,9 +332,9 @@ const Render = (() => {
         for (const [w, col] of [[5, `rgba(120,190,255,${0.35 * k})`], [2, `rgba(235,250,255,${k})`]]) {
           c.strokeStyle = col; c.lineWidth = w; c.beginPath();
           b.pts.forEach((q, i) => {
-            if (!i) { c.moveTo(q.x, q.y); return; }
+            if (!i) { c.moveTo(ppx(q.x, q.y), q.y); return; }
             const o = b.pts[i - 1], mx = (o.x + q.x) / 2 + rand(-10, 10), my = (o.y + q.y) / 2 + rand(-10, 10);
-            c.lineTo(mx, my); c.lineTo(q.x, q.y);
+            c.lineTo(ppx(mx, my), my); c.lineTo(ppx(q.x, q.y), q.y);
           });
           c.stroke();
         }
@@ -275,8 +348,10 @@ const Render = (() => {
     drawWeapons();
     // 반딧불호 슬로: 화면을 살짝 푸르게
     if (G.bulletT > 0) { c.fillStyle = 'rgba(120,190,255,0.08)'; c.fillRect(0, 0, G.W, G.H); }
-    for (const d of dronePos()) { c.save(); c.translate(d.x, d.y); Art.drone(c, G.time); c.restore(); }
+    for (const d of dronePos()) { pj(d.x, d.y); c.translate(d.x, d.y); Art.drone(c, G.time); }
+    unpj();
     if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0) return;
+    pj(p.x, p.y);
     // 좌우로 움직이면 기체가 기울어짐 (돌면서 폭이 줄어드는 것처럼)
     const tl = p.tilt || 0;
     c.save(); c.translate(p.x, p.y); c.rotate(tl * 0.16); c.scale(1 - Math.abs(tl) * 0.24, 1); Ships.cur.draw(c, G.time);
@@ -288,9 +363,11 @@ const Render = (() => {
       if (p.shield > 1) { c.beginPath(); c.arc(p.x, p.y, 26, 0, Math.PI * 2); c.stroke(); }
     }
     Art.ell(c, p.x, p.y, 3.5, 3.5, 0, '#ff2d75'); Art.ell(c, p.x, p.y, 1.8, 1.8, 0, '#fff');
+    unpj();
   }
   function drawItems() {
     for (const it of G.items) {
+      pj(it.x, it.y);
       c.save(); c.translate(it.x, it.y);
       if (it.kind === 'heart') { Art.ell(c, 0, 0, 12, 12, 0, 'rgba(255,77,109,0.2)'); Art.heart(c, G.time, 1.2 + Math.sin(G.time * 8) * 0.1); }
       else if (it.kind === 'bomb') Art.bombItem(c, G.time);
@@ -298,19 +375,21 @@ const Render = (() => {
       else Art.pollen(c, G.time + it.x, it.kind === 'xpBig');
       c.restore();
     }
+    unpj();
   }
   function drawParts() {
     c.globalCompositeOperation = 'lighter';
     for (const q of G.parts) {
       const k = q.life / q.max;
+      pj(q.x, q.y);
       c.globalAlpha = Math.max(0, k);
       if (q.ring) { c.strokeStyle = q.c; c.lineWidth = 3 * k; c.beginPath(); c.arc(q.x, q.y, q.s * (1 - k) + 2, 0, Math.PI * 2); c.stroke(); }
       else if (q.chunk) { c.save(); c.translate(q.x, q.y); c.rotate(q.rot); c.fillStyle = q.c; c.fillRect(-q.s / 2, -q.s / 3, q.s, q.s * 0.66); c.restore(); }
       else { c.fillStyle = q.c; c.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s); }
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    for (const t of G.texts) { c.globalAlpha = Math.min(1, t.life * 2); txt(String(t.txt), t.x, t.y, t.size, t.c, 'center'); }
-    c.globalAlpha = 1;
+    for (const t of G.texts) { pj(t.x, t.y); c.globalAlpha = Math.min(1, t.life * 2); txt(String(t.txt), t.x, t.y, t.size, t.c, 'center'); }
+    c.globalAlpha = 1; unpj();
   }
 
   function drawHud() {
@@ -401,8 +480,8 @@ const Render = (() => {
     const s = R.scale * dpr;
     // 캔버스 전체를 먼저 지운다 (흔들릴 때 드러나는 가장자리나 반올림으로 남는 줄에 이전 그림이 남지 않게)
     c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0b0618'; c.fillRect(0, 0, cv.width, cv.height);
-    c.setTransform(s, 0, 0, s, 0, 0);
-    if (G.shake > 0) c.translate(rand(-1, 1) * G.shake * 0.5, rand(-1, 1) * G.shake * 0.5);
+    bs = s; shx = G.shake > 0 ? rand(-1, 1) * G.shake * 0.5 : 0; shy = G.shake > 0 ? rand(-1, 1) * G.shake * 0.5 : 0;
+    unpj();
     drawBg();
     if (!G.p || G.state === 'title') return;
     Gimmick.under(c);

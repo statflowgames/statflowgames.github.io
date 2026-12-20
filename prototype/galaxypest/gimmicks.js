@@ -13,9 +13,11 @@ const GIMMICKS = [
     },
     under(g, c) {
       for (const o of g.objs) {
+        Render.pj(o.x, o.y);
         c.fillStyle = '#ffc93c'; c.beginPath(); c.moveTo(o.x, o.y - 9); c.quadraticCurveTo(o.x + 7, o.y + 2, o.x, o.y + 6); c.quadraticCurveTo(o.x - 7, o.y + 2, o.x, o.y - 9); c.fill();
         Art.ell(c, o.x - 2, o.y, 1.6, 2.4, 0, '#fff6c8');
       }
+      Render.unpj();
     } },
   {
     update(g, dt) {
@@ -25,6 +27,7 @@ const GIMMICKS = [
     under(g, c) {
       c.strokeStyle = 'rgba(240,235,255,0.7)'; c.lineWidth = 1.6;
       for (const o of g.objs) {
+        Render.pj(o.x, o.y);
         const slow = (o.x - G.p.x) ** 2 + (o.y - G.p.y) ** 2 < o.r * o.r;
         Art.ell(c, o.x, o.y, o.r, o.r, 0, slow ? 'rgba(255,90,120,0.16)' : 'rgba(230,225,255,0.08)');
         c.beginPath();
@@ -32,6 +35,7 @@ const GIMMICKS = [
         for (let k = 1; k <= 3; k++) c.arc(o.x, o.y, o.r * k / 3, 0, Math.PI * 2);
         c.stroke();
       }
+      Render.unpj();
     } },
   {
     update(g, dt) {
@@ -61,15 +65,17 @@ const GIMMICKS = [
     },
     over(g, c) {
       for (const o of g.objs) {
+        Render.pj(o.x, o.y);
         const gr = c.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
         gr.addColorStop(0, 'rgba(170,160,190,0.75)'); gr.addColorStop(1, 'rgba(170,160,190,0)');
         c.fillStyle = gr; c.fillRect(o.x - o.r, o.y - o.r, o.r * 2, o.r * 2);
       }
+      Render.unpj();
     } },
   {
     update() {},
     over(g, c) {
-      const p = G.p, r = 150 + Math.sin(G.time * 2) * 8, gr = c.createRadialGradient(p.x, p.y, r * 0.45, p.x, p.y, r);
+      const p = G.p, k = Render.pk(p.y), x = Render.px(p.x, p.y), r = (150 + Math.sin(G.time * 2) * 8) * k, gr = c.createRadialGradient(x, p.y, r * 0.45, x, p.y, r);
       gr.addColorStop(0, 'rgba(4,18,8,0)'); gr.addColorStop(1, 'rgba(4,18,8,0.9)');
       c.fillStyle = gr; c.fillRect(0, 0, G.W, G.H);
     } },
@@ -96,7 +102,8 @@ const GIMMICKS = [
       for (const o of g.objs) { o.y += o.v * dt; o.x += Math.sin(G.time + o.r) * 20 * dt; o.r += dt; }
     },
     under(g, c) {
-      for (const o of g.objs) { c.save(); c.translate(o.x, o.y); c.rotate(o.r); Art.ell(c, 0, 0, 5, 2.6, 0, 'rgba(255,154,216,0.6)'); c.restore(); }
+      for (const o of g.objs) { Render.pj(o.x, o.y); c.translate(o.x, o.y); c.rotate(o.r); Art.ell(c, 0, 0, 5, 2.6, 0, 'rgba(255,154,216,0.6)'); }
+      Render.unpj();
     } },
   {
     update(g, dt) {
@@ -106,7 +113,7 @@ const GIMMICKS = [
       }
     },
     over(g, c) {
-      for (const o of g.objs) { c.fillStyle = `rgba(255,90,30,${0.12 + 0.1 * Math.sin(G.time * 30)})`; c.fillRect(o.x - 18, 0, 36, G.H); }
+      for (const o of g.objs) { c.fillStyle = `rgba(255,90,30,${0.12 + 0.1 * Math.sin(G.time * 30)})`; Render.column(o.x, 18, 0, G.H); c.fill(); }
     } },
   {
     update(g, dt) {
@@ -120,12 +127,14 @@ const GIMMICKS = [
     },
     under(g, c) {
       const w = g.well; if (!w) return;
+      Render.pj(w.x, w.y);
       for (let i = 0; i < 4; i++) {
         const k = (G.time * 0.6 + i / 4) % 1;
         c.strokeStyle = `rgba(199,125,255,${0.5 * k})`; c.lineWidth = 2;
         c.beginPath(); c.arc(w.x, w.y, 10 + (1 - k) * 60, G.time * 3 + i, G.time * 3 + i + 4.2); c.stroke();
       }
       Art.ell(c, w.x, w.y, 8, 8, 0, '#1a0a24'); Art.ell(c, w.x, w.y, 4, 4, 0, '#c77dff');
+      Render.unpj();
     } },
 ];
 
