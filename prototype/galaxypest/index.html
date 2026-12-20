@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>은하 방역대</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Jua&family=Lilita+One&family=Fredoka:wght@500;600&display=swap">
+<style>
+  /* 레이아웃: 화면 가운데 세로형 게임 스테이지 하나, 모든 UI는 스테이지 위에 겹침 */
+  :root {
+    --void: #0b0618; --ink: #f4f0ff; --dim: #a99bc9;
+    --pollen: #c6ff4d; --spray: #2de2a6; --sting: #ff2d75; --honey: #ffd23f;
+    --panel: rgba(16, 9, 34, 0.86);
+    --f-display: 'Black Han Sans', 'Jua', system-ui, sans-serif;
+    --f-body: 'Jua', system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--void); color: var(--ink); font-family: var(--f-body); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  /* 노치·카메라 구멍 피하기: 안드로이드 Capacitor(SystemBars insetsHandling css)는 --safe-area-inset-* 를 직접 넣어 준다.
+     일부 WebView 는 env() 가 0 이라 둘 중 큰 값을 쓴다 */
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px))
+      max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)); }
+  #stage { position: relative; overflow: hidden; box-shadow: 0 0 60px rgba(198, 255, 77, 0.08); }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  button { font-family: var(--f-body); color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 2px solid var(--pollen); outline-offset: 3px; }
+
+  .hudbtn { position: absolute; z-index: 5; display: flex; align-items: center; justify-content: center; }
+  /* 일시정지: 맨 위 가운데는 카메라 구멍과 겹치는 기종이 있어 왼쪽 아래(폭탄 버튼 반대편)로 */
+  #pauseBtn { left: 14px; bottom: 24px; width: 46px; height: 46px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.25); font-size: 15px; font-weight: bold; letter-spacing: 2px; }
+  #pauseBtn:active { transform: scale(0.92); }
+  #bombBtn { right: 14px; bottom: 16px; width: 64px; height: 64px; border-radius: 50%; flex-direction: column;
+    background: radial-gradient(circle at 35% 30%, #6fffd0, var(--spray) 45%, #0d6b52);
+    box-shadow: 0 0 0 3px rgba(45, 226, 166, 0.25), 0 6px 18px rgba(0, 0, 0, 0.5); color: #052b20; }
+  #bombBtn b { font-family: var(--f-display); font-size: 13px; line-height: 1; }
+  #bombBtn span { font-size: 22px; line-height: 1.1; font-weight: bold; }
+  #bombBtn:active { transform: scale(0.92); }
+  #bombBtn.empty { filter: grayscale(1) brightness(0.6); }
+
+  .screen { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 24px 20px; text-align: center; }
+  .dim { background: rgba(5, 3, 15, 0.72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+
+  .eyebrow { font-size: 12px; letter-spacing: 0.3em; color: var(--pollen); }
+  .logo h1 { margin: 2px 0 0; font-family: var(--f-display); font-weight: 400; font-size: 58px; line-height: 1;
+    letter-spacing: -0.02em; background: linear-gradient(180deg, #fff 10%, var(--pollen) 55%, var(--spray));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 4px 0 #3b1466) drop-shadow(0 0 18px rgba(198, 255, 77, 0.35)); }
+  .logo p { margin: 8px 0 0; color: var(--dim); font-size: 14px; }
+  #heroArt { height: min(190px, 21vh); width: auto; aspect-ratio: 300 / 190; max-width: 100%; }
+
+  .big { min-width: 220px; padding: 14px 26px; border-radius: 14px; font-family: var(--f-display); font-size: 24px;
+    background: linear-gradient(180deg, #e4ff8a, var(--pollen)); color: #1a2a00;
+    box-shadow: 0 5px 0 #6b8f12, 0 10px 24px rgba(198, 255, 77, 0.25); }
+  .big:active { transform: translateY(3px); box-shadow: 0 2px 0 #6b8f12; }
+  /* 광고 보고 부활: 다시 출동보다 눈에 띄는 분홍 버튼 */
+  .revive { min-width: 220px; padding: 12px 22px; border-radius: 14px; font-family: var(--f-display); font-size: 19px;
+    background: linear-gradient(180deg, #ff9bb3, #ff5d8f); color: #2a0010;
+    box-shadow: 0 5px 0 #a3264f, 0 10px 24px rgba(255, 93, 143, 0.3); }
+  .revive:active { transform: translateY(3px); box-shadow: 0 2px 0 #a3264f; }
+  .revive:disabled { opacity: 0.6; }
+  .ghost { padding: 10px 20px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); font-size: 16px;
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.15); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .meta { font-size: 13px; color: var(--dim); line-height: 1.6; }
+  .meta b { color: var(--honey); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+  /* 레벨업 카드 */
+  #lv h2, #over h2, #pause h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 40px; }
+  #lv h2 { color: var(--pollen); }
+  .cards { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; }
+  .card { display: grid; grid-template-columns: 48px 1fr; gap: 4px 12px; align-items: center; text-align: left;
+    padding: 12px 14px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 2px rgba(198, 255, 77, 0.25);
+    animation: pop 0.35s backwards; }
+  .card:nth-child(2) { animation-delay: 0.07s; } .card:nth-child(3) { animation-delay: 0.14s; }
+  .card:active, .card:focus-visible { box-shadow: inset 0 0 0 2px var(--pollen); background: rgba(40, 60, 10, 0.9); }
+  .card .ic { grid-row: span 2; font-size: 30px; width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center;
+    background: rgba(255, 255, 255, 0.07); }
+  .card .nm { font-size: 18px; color: var(--ink); min-width: 0; }
+  .card .nm small { font-size: 12px; color: var(--honey); margin-left: 6px; }
+  .card .ds { font-size: 13px; color: var(--dim); min-width: 0; }
+  @keyframes pop { from { transform: translateY(16px) scale(0.96); opacity: 0; } }
+  /* 2.0: 새 무기·장비 카드, 진화 힌트 */
+  .card.new { box-shadow: inset 0 0 0 2px rgba(255, 210, 63, 0.55); }
+  .card.new .nm small { color: #1a1200; background: var(--honey); padding: 1px 6px; border-radius: 6px; }
+  .card .hint { grid-column: 2; font-size: 11.5px; color: #ffd23f; min-width: 0; }
+  /* 오늘의 도전 */
+  .daily { position: relative; min-width: 220px; padding: 9px 18px; border-radius: 12px; font-size: 15px; color: #fff;
+    background: rgba(127, 224, 255, 0.14); box-shadow: inset 0 0 0 1.5px rgba(127, 224, 255, 0.5); }
+  .daily:active { transform: scale(0.97); }
+  .daily.dot::after { content: ''; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--sting); }
+  /* 은하 지도 */
+  .world.map { grid-template-columns: 1fr auto; }
+  .world.map .st { font-size: 12px; color: var(--pollen); white-space: nowrap; }
+  .world.map.next .st { color: var(--honey); }
+  .world.map.locked { opacity: 0.45; }
+  .world.map.locked .st { color: var(--dim); }
+
+  /* 결과 */
+  #over h2 { color: var(--sting); }
+  .score { font-family: var(--f-display); font-size: 46px; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1; }
+  .newbest { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 99px; background: var(--honey); color: #3a2a00; font-size: 13px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 300px; }
+  .stats div { padding: 10px; border-radius: 12px; background: var(--panel); }
+  .stats small { display: block; font-size: 11px; color: var(--dim); }
+  .stats span { font-size: 20px; font-variant-numeric: tabular-nums; }
+
+  /* 도감 */
+  #dex { justify-content: flex-start; overflow-y: auto; padding-top: 28px; }
+  #dex h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 30px; }
+  .dexgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 330px; }
+  .dexcard { padding: 8px 8px 10px; border-radius: 12px; background: var(--panel); text-align: center; min-width: 0; }
+  .dexcard.boss { grid-column: span 2; box-shadow: inset 0 0 0 1.5px rgba(255, 45, 117, 0.4); }
+  .dexcard canvas { width: 100%; height: 76px; display: block; }
+  .dexcard.boss canvas { height: 120px; }
+  .dexcard b { display: block; font-weight: 400; font-size: 15px; }
+  .dexcard em { font-style: normal; font-size: 11px; color: var(--pollen); }
+  .dexcard p { margin: 4px 0 0; font-size: 12px; color: var(--dim); line-height: 1.4; }
+  .tag { font-size: 10px; letter-spacing: 0.15em; color: var(--sting); }
+  .ghost.small { padding: 7px 14px; font-size: 14px; }
+  /* 난이도 */
+  .diffbox { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .diffbox .meta { margin: 0; min-height: 1.6em; }
+  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel); }
+  .seg button { padding: 7px 14px; border-radius: 9px; background: transparent; font-size: 15px; color: var(--dim); }
+  .seg button[data-d="easy"][aria-checked="true"], .seg button[data-d="easy"][aria-selected="true"] { background: var(--spray); color: #052b20; }
+  .seg button[data-d="normal"][aria-checked="true"], .seg button[data-d="normal"][aria-selected="true"] { background: var(--honey); color: #3a2a00; }
+  .seg button[data-d="hard"][aria-checked="true"], .seg button[data-d="hard"][aria-selected="true"] { background: var(--sting); color: #fff; }
+  .difftag { padding: 3px 12px; border-radius: 99px; font-size: 13px; box-shadow: inset 0 0 0 1.5px currentColor; }
+  .difftag.easy { color: var(--spray); } .difftag.normal { color: var(--honey); } .difftag.hard { color: var(--sting); }
+  .seg button[data-d="nightmare"][aria-checked="true"] { background: #9b4dff; color: #fff; }
+  /* 난이도 4개: 한 줄에 들어가게 (긴 언어는 글자를 조금 줄임) */
+  .seg button { padding: 7px 10px; white-space: nowrap; }
+  :root:not([lang="ko"]):not([lang^="zh"]) .seg button { font-size: 13px; padding: 7px 8px; }
+  .seg button.locked { color: rgba(169, 155, 201, 0.6); }
+  .difftag.nightmare { color: #c77dff; }
+  /* 엔딩 */
+  #ending { gap: 10px; }
+  /* 결과 화면: 작은 화면에서 넘치면 위가 잘리지 않고 스크롤 */
+  #over, #ending { justify-content: safe center; overflow-y: auto; }
+  #ending h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 40px; color: var(--honey); text-wrap: balance;
+    text-shadow: 0 0 24px rgba(255, 210, 63, 0.45); }
+  #ending .endstory { margin: 0; max-width: 300px; font-size: 14px; line-height: 1.6; color: var(--ink); }
+  #ending .meta { margin: -4px 0 0; }
+  #ending .credits { margin: 4px 0 0; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); }
+  #ending > * { animation: rise 0.6s backwards; }
+  #ending > *:nth-child(2) { animation-delay: 0.15s; } #ending > *:nth-child(3) { animation-delay: 0.3s; } #ending > *:nth-child(4) { animation-delay: 0.45s; }
+  #ending > *:nth-child(5) { animation-delay: 0.6s; } #ending > *:nth-child(6) { animation-delay: 0.75s; } #ending > *:nth-child(n+7) { animation-delay: 0.9s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @media (prefers-reduced-motion: reduce) { #ending > * { animation: none; } }
+  .stg.endless { grid-column: 1 / -1; height: 48px; font-size: 17px; background: rgba(255, 210, 63, 0.16); box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, 0.5); }
+  /* 테스트 광고 */
+  #ad { z-index: 40; background: #050309; }
+  .adlabel { position: absolute; top: 12px; left: 12px; padding: 2px 8px; border-radius: 4px; background: var(--honey); color: #3a2a00; font-size: 12px; }
+  .adbox { width: 100%; max-width: 300px; aspect-ratio: 3 / 4; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,0.04) 0 12px, rgba(255,255,255,0.08) 12px 24px); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.15); }
+  .adbox b { font-weight: 400; font-size: 20px; }
+  #adClose:disabled { opacity: 0.5; }
+  #langSel h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 30px; }
+  .langs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 300px; }
+  .langs button { padding: 14px 10px; border-radius: 12px; background: var(--panel); font-size: 17px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12); }
+  .langs button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--pollen); color: var(--pollen); }
+  .logo h1 { text-wrap: balance; }
+  .logo h1.keep { word-break: keep-all; }
+  :root:not([lang="ko"]) .logo h1 { font-size: 46px; line-height: 1.05; }
+  #sel h2, #rank h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 30px; }
+  #sel, #rank { justify-content: flex-start; padding-top: 28px; }
+  #sel { overflow-y: auto; }
+
+  /* 스테이지 선택: 월드 한 줄에 스테이지 3개 */
+  .worlds { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 330px; }
+  .world { display: grid; grid-template-columns: 1fr repeat(3, 52px); gap: 6px; align-items: center; padding: 8px 10px;
+    border-radius: 12px; background: var(--panel); text-align: left; }
+  .world b { display: block; font-weight: 400; font-size: 15px; min-width: 0; }
+  .world small { font-size: 10px; letter-spacing: 0.12em; color: var(--dim); }
+  .stg { height: 44px; padding: 0; white-space: nowrap; border-radius: 10px; background: rgba(198, 255, 77, 0.14); font-size: 16px; font-variant-numeric: tabular-nums;
+    box-shadow: inset 0 0 0 1.5px rgba(198, 255, 77, 0.35); }
+  .stg.boss { background: rgba(255, 45, 117, 0.16); box-shadow: inset 0 0 0 1.5px rgba(255, 45, 117, 0.45); }
+  .stg:disabled { opacity: 0.3; cursor: default; }
+  .stg:not(:disabled):active { transform: scale(0.94); }
+
+  /* 랭킹: 난이도별 내 최고 기록, 누르면 공식 순위 화면 */
+  #rank { z-index: 20; } /* 게임 오버 화면에서 열어도 그 위에 보이게 */
+  #rankMsg { max-width: 300px; text-align: center; line-height: 1.5; }
+  .rankrows { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 330px; }
+  .rankrow { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-radius: 12px; background: var(--panel); font-size: 16px; }
+  .rankrow.cur { box-shadow: inset 0 0 0 1.5px var(--pollen); }
+  .rankrow em { font-style: normal; color: var(--honey); font-family: var(--f-display); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .dexcard.unknown b, .dexcard.unknown em { color: var(--dim); }
+
+  #toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; max-width: 86%;
+    padding: 10px 16px; border-radius: 12px; background: rgba(20, 12, 40, 0.95); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+    font-size: 14px; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+
+  /* 방역 연구소 */
+  #lab { z-index: 20; justify-content: flex-start; overflow-y: auto; padding-top: 28px; gap: 10px; }
+  #lab h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 30px; }
+  .vaxbox { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 99px; background: rgba(127, 224, 255, 0.12);
+    box-shadow: inset 0 0 0 1.5px rgba(127, 224, 255, 0.45); font-size: 15px; }
+  .vaxbox b { font-family: var(--f-display); font-weight: 400; font-size: 22px; color: #7fe0ff; font-variant-numeric: tabular-nums; }
+  .labs { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 340px; }
+  .labcard { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px;
+    background: var(--panel); text-align: left; }
+  .labcard .ic { font-size: 26px; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); }
+  .labcard .tx { min-width: 0; }
+  .labcard .nm { font-size: 16px; }
+  .labcard .ds { font-size: 12px; color: var(--dim); line-height: 1.35; }
+  .labcard .dots { display: flex; gap: 3px; margin: 3px 0; }
+  .labcard .dots i { width: 14px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); }
+  .labcard .dots i.on { background: #7fe0ff; box-shadow: 0 0 6px rgba(127, 224, 255, 0.6); }
+  .labcard.maxed { box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, 0.45); }
+  .labcard.flash { animation: labflash 0.6s; }
+  @keyframes labflash { 0% { background: rgba(127, 224, 255, 0.45); transform: scale(1.03); } }
+  .labcard .buy { min-width: 72px; padding: 9px 10px; border-radius: 10px; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums;
+    background: linear-gradient(180deg, #b8f0ff, #7fe0ff); color: #032a36; box-shadow: 0 3px 0 #2a8aa8; }
+  .labcard .buy:active { transform: translateY(2px); box-shadow: 0 1px 0 #2a8aa8; }
+  .labcard .buy:disabled { background: rgba(255, 255, 255, 0.08); color: var(--dim); box-shadow: none; }
+  .labcard.maxed .buy:disabled { color: var(--honey); }
+  #labBtn { position: relative; }
+  #labBtn.dot::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--sting);
+    box-shadow: 0 0 0 2px var(--void); }
+  /* 결과 화면의 백신 줄 */
+  .vaxline { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; max-width: 300px; }
+  .vaxline .got { font-family: var(--f-display); font-size: 22px; color: #7fe0ff; }
+  .vaxline small { font-size: 13px; color: var(--dim); }
+  .vaxline em { flex-basis: 100%; font-style: normal; font-size: 13px; color: var(--pollen); }
+  #rerollBtn { margin-top: 4px; }
+
+  /* 방역선 고르기 */
+  .herobox { position: relative; display: flex; align-items: center; justify-content: center; max-width: 100%; }
+  #heroArt { cursor: pointer; }
+  .shiparrow { position: absolute; bottom: 8%; width: 40px; height: 40px; border-radius: 50%; font-size: 15px; z-index: 1;
+    background: rgba(16, 9, 34, 0.75); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2); }
+  #shipPrev { left: 6%; } #shipNext { right: 6%; }
+  .shiparrow:active { transform: scale(0.9); }
+  .shiparrow.dot::after { content: ''; position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--sting);
+    box-shadow: 0 0 0 2px var(--void); }
+  .logo p.shipline { color: var(--ink); }
+  .logo p.shipline.locked { color: var(--dim); }
+  #startBtn:disabled { filter: grayscale(1) brightness(0.6); }
+  #shipInfo { z-index: 20; gap: 10px; }
+  #shipInfo h2 { margin: 0; font-family: var(--f-display); font-weight: 400; font-size: 30px; }
+  #siArt { width: 150px; height: 120px; }
+  .sirows { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 320px; text-align: left; }
+  .sirows div { padding: 8px 12px; border-radius: 12px; background: var(--panel); }
+  .sirows small { display: block; font-size: 11px; color: var(--dim); }
+  .sirows span { font-size: 15px; }
+  .sirows .lock { box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, 0.4); }
+  .vaxline em.ship { color: var(--honey); }
+  .vaxline em.next { color: var(--dim); }
+  .vaxline .vax2 { padding: 5px 12px; border-radius: 99px; font-size: 14px; white-space: nowrap;
+    background: linear-gradient(180deg, #b8f0ff, #7fe0ff); color: #032a36; box-shadow: 0 2px 0 #2a8aa8; animation: vaxpulse 1.6s infinite; }
+  .vaxline .vax2:disabled { animation: none; background: rgba(255, 255, 255, 0.08); color: var(--dim); box-shadow: none; }
+  @keyframes vaxpulse { 50% { transform: scale(1.06); } }
+  .vaxline .x2 { font-family: var(--f-display); font-weight: 400; font-size: 18px; color: var(--honey); }
+  .logo p.shipline small { display: block; font-size: 12px; margin-top: 2px; color: var(--dim); }
+  /* 연구소 기본 / 고급 칸 */
+  .labtabs { display: flex; gap: 6px; width: 100%; max-width: 340px; padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
+  .labtabs button { position: relative; flex: 1; padding: 8px 0; border-radius: 10px; font-size: 15px; background: transparent; color: var(--dim); box-shadow: none; }
+  .labtabs button.on { background: rgba(127, 224, 255, 0.18); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(127, 224, 255, 0.5); }
+  .labtabs button.dot::after { content: ''; position: absolute; top: 6px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: #ff3d5a; }
+  .labcard .dots small { font-size: 12px; color: #7fe0ff; }
+  /* 오늘의 임무 (연구소 화면 위쪽) */
+  .missions { box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; width: 100%; max-width: 340px; padding: 10px 12px; border-radius: 14px;
+    background: var(--panel); box-shadow: inset 0 0 0 1.5px rgba(255, 210, 63, 0.3); text-align: left; }
+  .missions .mhead { display: flex; justify-content: space-between; align-items: baseline; }
+  .missions .mhead b { font-size: 15px; color: var(--honey); }
+  .missions .mhead small { font-size: 12px; color: var(--dim); }
+  .mrow { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05); overflow: hidden; font-size: 14px; }
+  .mrow span, .mrow small { position: relative; z-index: 1; }
+  .mrow small { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mrow i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(127, 224, 255, 0.14); }
+  .mrow.done { color: var(--dim); } .mrow.done small { color: #7fe0ff; } .mrow.done i { background: rgba(127, 224, 255, 0.08); }
+  /* 낮은 화면(360x640 등): 결과 화면에 백신 줄이 들어가도 넘치지 않게 간격을 줄인다 */
+  @media (max-height: 700px) {
+    #over, #ending { gap: 8px; padding-top: 14px; padding-bottom: 14px; }
+    #over h2, #ending h2 { font-size: 34px; }
+    .score { font-size: 40px; }
+    #ending { gap: 6px; }
+    /* 타이틀: 연구소 버튼으로 버튼 줄이 늘어서 그림과 간격을 줄인다 */
+    #title { gap: 10px; }
+    #heroArt { height: min(150px, 17vh); }
+  }
+</style>
+
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <button id="pauseBtn" class="hudbtn" data-i18n-aria="pause" aria-label="일시정지" hidden>II</button>
+    <button id="bombBtn" class="hudbtn" data-i18n-aria="bombAria" aria-label="살충 폭탄" hidden><span>💣</span><b id="bombN">2</b></button>
+
+    <section id="title" class="screen">
+      <div class="logo">
+        <div class="eyebrow" data-i18n="eyebrow">GALAXY PEST CONTROL</div>
+        <h1 data-i18n="title">은하 방역대</h1>
+        <p id="shipLine" class="shipline">🚀 스프레이호</p>
+      </div>
+      <div class="herobox">
+        <button id="shipPrev" class="shiparrow" data-i18n-aria="shipPrev" aria-label="이전 방역선">◀</button>
+        <canvas id="heroArt" width="600" height="380" role="button"></canvas>
+        <button id="shipNext" class="shiparrow" data-i18n-aria="shipNext" aria-label="다음 방역선">▶</button>
+      </div>
+      <div class="diffbox">
+        <div class="seg" id="diffSel" role="radiogroup" data-i18n-aria="difficulty" aria-label="난이도">
+          <button data-d="easy" role="radio" data-i18n="diff_easy">쉬움</button><button data-d="normal" role="radio" data-i18n="diff_normal">보통</button><button data-d="hard" role="radio" data-i18n="diff_hard">어려움</button><button data-d="nightmare" role="radio">🔒</button>
+        </div>
+        <p class="meta" id="diffDesc"></p>
+      </div>
+      <button id="startBtn" class="big" data-i18n="start">출동!</button>
+      <button id="dailyBtn" class="daily">📅 오늘의 도전</button>
+      <div class="row">
+        <button id="selBtn" class="ghost" data-i18n="map">🗺️ 은하 지도</button>
+        <button id="dexBtn" class="ghost" data-i18n="dex">해충 도감</button>
+        <button id="labBtn" class="ghost" data-i18n="lab">🔬 연구소</button>
+        <button id="rankBtn" class="ghost" data-i18n="rank">🏆 랭킹</button>
+      </div>
+      <div class="row">
+        <button id="inviteBtn" class="ghost small" data-i18n="invite">친구에게 추천</button>
+        <button id="muteBtn" class="ghost small">소리 켜짐</button>
+        <button id="langBtn" class="ghost small">🌐 한국어</button>
+      </div>
+      <div class="row">
+        <button id="removeAdsBtn" class="ghost small" hidden>광고 제거</button>
+        <button id="restoreBtn" class="ghost small" data-i18n="restore" hidden>구매 복원</button>
+        <span id="adFreeMark" class="meta" data-i18n="adFree" hidden>✓ 광고 제거됨</span>
+      </div>
+      <div class="meta"><span data-i18n="best">최고 기록</span> <b id="bestT">0</b> · <span data-i18n="progress">진행</span> <b id="progT">1</b>/10<br><span data-i18n="hint">드래그로 이동 · 사격 자동 · 💣로 탄막 제거</span></div>
+      <button id="privacyBtn" class="ghost small" data-i18n="privacy" hidden>🔒 개인정보 설정</button>
+    </section>
+
+    <section id="langSel" class="screen dim" hidden>
+      <h2 data-i18n="language">언어</h2>
+      <div class="langs" id="langs"></div>
+      <button id="langClose" class="ghost" data-i18n="close">닫기</button>
+    </section>
+
+    <section id="sel" class="screen dim" hidden>
+      <h2 data-i18n="map">🗺️ 은하 지도</h2>
+      <p class="meta" data-i18n="mapHint">출동하면 열린 월드 중 4곳을 지나 해충 본부로 가요</p>
+      <div class="worlds" id="worlds"></div>
+      <button id="selClose" class="ghost" data-i18n="close">닫기</button>
+    </section>
+
+    <section id="rank" class="screen dim" hidden>
+      <h2 data-i18n="rank">🏆 랭킹</h2>
+      <p class="meta" id="rankMsg"></p>
+      <div class="rankrows" id="rankRows"></div>
+      <button id="rankSignIn" class="big" data-i18n="rankSignIn">로그인</button>
+      <button id="rankClose" class="ghost" data-i18n="close">닫기</button>
+    </section>
+
+    <section id="dex" class="screen dim" hidden>
+      <h2 data-i18n="dex">해충 도감</h2>
+      <p class="meta"><span data-i18n="found">발견</span> <b id="dexCount">0</b> / 40</p>
+      <div class="dexgrid" id="dexGrid"></div>
+      <button id="dexClose" class="ghost" data-i18n="close">닫기</button>
+    </section>
+
+    <section id="lv" class="screen dim" hidden>
+      <div class="eyebrow" id="lvNum">LEVEL 2</div>
+      <h2 id="lvTitle">LEVEL UP!</h2>
+      <div class="cards" id="cards"></div>
+      <button id="rerollBtn" class="ghost" hidden>🎲</button>
+    </section>
+
+    <section id="pause" class="screen dim" hidden>
+      <h2 data-i18n="paused">일시정지</h2>
+      <button id="resumeBtn" class="big" data-i18n="resume">계속하기</button>
+      <div class="row">
+        <button id="muteBtn2" class="ghost">소리 켜짐</button>
+        <button id="quitBtn" class="ghost" data-i18n="toTitle">타이틀로</button>
+      </div>
+    </section>
+
+    <section id="over" class="screen dim" hidden>
+      <div class="eyebrow" data-i18n="overEyebrow">MISSION FAILED</div>
+      <h2 data-i18n="overTitle">방역 실패</h2>
+      <span class="difftag" id="ovDiff"></span>
+      <div><div class="score" id="ovScore">0</div><span class="newbest" id="ovBest" data-i18n="newBest" hidden>신기록!</span></div>
+      <div class="stats">
+        <div><small data-i18n="stReached">도달 지역</small><span id="ovStage">-</span></div>
+        <div><small data-i18n="stKills">처치한 해충</small><span id="ovKills">0</span></div>
+        <div><small data-i18n="stCombo">최대 콤보</small><span id="ovCombo">0</span></div>
+        <div><small data-i18n="stLevel">최종 레벨</small><span id="ovLv">1</span></div>
+      </div>
+      <div class="vaxline" id="ovVax"></div>
+      <button id="reviveBtn" class="revive" hidden>📺 광고 보고 부활 (1번)</button>
+      <button id="retryBtn" class="big">다시 출동</button>
+      <div class="row">
+        <button id="bragBtn" class="ghost" data-i18n="brag">📣 자랑하기</button>
+        <button id="ovRankBtn" class="ghost" data-i18n="rank">🏆 랭킹</button>
+      </div>
+      <div class="row">
+        <button id="restartBtn" class="ghost small" data-i18n="fromStart">STAGE 1부터</button>
+        <button id="ovLabBtn" class="ghost small" data-i18n="lab">🔬 연구소</button>
+        <button id="homeBtn" class="ghost small" data-i18n="toTitle">타이틀로</button>
+      </div>
+    </section>
+    <section id="ending" class="screen dim" hidden>
+      <div class="eyebrow" data-i18n="endEyebrow">MISSION COMPLETE</div>
+      <h2 data-i18n="endTitle">은하 방역 완료!</h2>
+      <span class="difftag" id="endDiff"></span>
+      <p class="endstory" data-i18n="endStory"></p>
+      <div><div class="score" id="endScore">0</div><span class="newbest" id="endBest" data-i18n="newBest" hidden>신기록!</span></div>
+      <div class="stats">
+        <div><small data-i18n="stKills">처치한 해충</small><span id="endKills">0</span></div>
+        <div><small data-i18n="stCombo">최대 콤보</small><span id="endCombo">0</span></div>
+        <div><small data-i18n="stLevel">최종 레벨</small><span id="endLv">1</span></div>
+        <div><small data-i18n="dex">해충 도감</small><span id="endDex">0</span></div>
+      </div>
+      <div class="vaxline" id="endVax"></div>
+      <button id="endlessBtn" class="big" data-i18n="endless">계속 방역하기 ∞</button>
+      <p class="meta" data-i18n="endlessDesc"></p>
+      <div class="row">
+        <button id="endBragBtn" class="ghost" data-i18n="brag">📣 자랑하기</button>
+        <button id="endLabBtn" class="ghost" data-i18n="lab">🔬 연구소</button>
+        <button id="endHomeBtn" class="ghost" data-i18n="toTitle">타이틀로</button>
+      </div>
+      <p class="credits" data-i18n="endCredits"></p>
+    </section>
+
+    <section id="shipInfo" class="screen dim" hidden>
+      <canvas id="siArt" width="300" height="240"></canvas>
+      <h2 id="siName"></h2>
+      <p class="meta" id="siShort"></p>
+      <div class="sirows" id="siRows"></div>
+      <button id="siClose" class="ghost" data-i18n="close">닫기</button>
+    </section>
+
+    <section id="lab" class="screen dim" hidden>
+      <h2 data-i18n="labTitle">🔬 방역 연구소</h2>
+      <p class="meta" data-i18n="labHint">판마다 모은 백신으로 방역선을 영구 강화해요</p>
+      <div class="vaxbox"><span data-i18n="labHave">보유 백신</span> <b id="labVax">0</b> 💉</div>
+      <div class="missions" id="missionBox"></div>
+      <div class="labtabs"><button id="labTabB" class="on" data-i18n="labTabBasic">기본 연구</button><button id="labTabA" data-i18n="labTabAdv">고급 연구</button></div>
+      <div class="labs" id="labList"></div>
+      <button id="labClose" class="ghost" data-i18n="close">닫기</button>
+    </section>
+
+    <section id="ad" class="screen" hidden>
+      <div class="adlabel" data-i18n="adLabel">AD</div>
+      <div class="adbox"><b data-i18n="adTest">테스트 광고 자리</b><p class="meta" id="adDesc" data-i18n="adTestDesc">앱에서는 여기에 전면 광고가 나와요</p></div>
+      <button id="adClose" class="ghost">닫기</button>
+    </section>
+    <div id="toast" role="status" hidden></div>
+  </div>
+</div>
+
+<script charset="utf-8" src="i18n.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-ko.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-en.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-ja.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-zh.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-zh-Hant.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-es.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-de.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-vi.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-pt.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-fr.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-id.js?v=20261220a"></script>
+<script charset="utf-8" src="lang-th.js?v=20261220a"></script>
+<script charset="utf-8" src="audio.js?v=20261220a"></script>
+<script charset="utf-8" src="art.js?v=20261220a"></script>
+<script charset="utf-8" src="art2.js?v=20261220a"></script>
+<script charset="utf-8" src="art3.js?v=20261220a"></script>
+<script charset="utf-8" src="data.js?v=20261220a"></script>
+<script charset="utf-8" src="enemies2.js?v=20261220a"></script>
+<script charset="utf-8" src="bosses2.js?v=20261220a"></script>
+<script charset="utf-8" src="stages.js?v=20261220a"></script>
+<script charset="utf-8" src="run.js?v=20261220a"></script>
+<script charset="utf-8" src="chiefs.js?v=20261220a"></script>
+<script charset="utf-8" src="gimmicks.js?v=20261220a"></script>
+<script charset="utf-8" src="ranking.js?v=20261220a"></script>
+<script charset="utf-8" src="share.js?v=20261220a"></script>
+<script charset="utf-8" src="ads.js?v=20261220a"></script>
+<script charset="utf-8" src="iap.js?v=20261220a"></script>
+<script charset="utf-8" src="review.js?v=20261220a"></script>
+<script charset="utf-8" src="lab.js?v=20261220a"></script>
+<script charset="utf-8" src="missions.js?v=20261220a"></script>
+<script charset="utf-8" src="ships.js?v=20261220a"></script>
+<script charset="utf-8" src="weapons.js?v=20261220a"></script>
+<script charset="utf-8" src="game.js?v=20261220a"></script>
+<script charset="utf-8" src="render.js?v=20261220a"></script>
+<script charset="utf-8" src="main.js?v=20261220a"></script>
