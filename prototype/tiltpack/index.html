@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4e7d3" />
+  <meta name="description" content="짐은 입구로만 들어가요. 상자를 기울여서 빈틈없이 담는 퍼즐" />
+  <title>기울여 담기 (시제품)</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=1220221543" />
+</head>
+<body>
+  <div id="app">
+    <section id="title">
+      <div class="logo">
+        <canvas id="logoCv" width="240" height="170"></canvas>
+        <h1>기울여 담기</h1>
+        <p>짐은 입구로만 들어가요.<br />상자를 기울여 빈틈없이 담아 보세요.</p>
+      </div>
+      <div id="grid"></div>
+      <div class="ver">시제품 v0.1 · 30 스테이지</div>
+    </section>
+
+    <section id="play" class="off">
+      <header id="hud">
+        <button id="bBack" class="ib" aria-label="스테이지 목록">☰</button>
+        <div id="lvTitle"><b></b><span></span></div>
+        <button id="bHint" class="ib hint" aria-label="힌트">💡</button>
+      </header>
+      <canvas id="cv"></canvas>
+      <div id="ctrl">
+        <button id="bL" class="big" aria-label="왼쪽으로 기울이기"><i class="tl"></i></button>
+        <button id="bDrop" class="big drop" aria-label="넣기"><i class="dn"></i></button>
+        <button id="bR" class="big" aria-label="오른쪽으로 기울이기"><i class="tr"></i></button>
+      </div>
+      <div id="ctrl2">
+        <button id="bUndo" class="sm">↶ 되돌리기</button>
+        <span id="tiltInfo"></span>
+        <button id="bReset" class="sm">↻ 다시</button>
+      </div>
+    </section>
+
+    <div id="toast"></div>
+    <div id="layer" class="off"></div>
+  </div>
+  <script type="module" src="js/main.js?v=1220221543"></script>
+</body>
+</html>
