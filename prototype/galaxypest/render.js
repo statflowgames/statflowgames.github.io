@@ -10,7 +10,7 @@ const Render = (() => {
   // 논리 좌표 (x, y) → 화면 (cx + (x - cx)·k, y). k = (y - yv) / (yn - yv): 위로 갈수록 작아지고 가운데로 모인다.
   // 판정·움직임은 그대로 논리 좌표, 그릴 때만 바꾼다. 물체는 세워진 채(찌그러지지 않게) 크기만 줄인다.
   const PV = { yv: -975, yn: 533, cx: 180 };
-  let bs = 1, shx = 0, shy = 0, floorZ = 0;
+  let bs = 1, shx = 0, shy = 0;
   const pk = y => (y - PV.yv) / (PV.yn - PV.yv);
   const ppx = (x, y) => PV.cx + (x - PV.cx) * pk(y);
   function pj(x, y) { const k = pk(y); c.setTransform(bs * k, 0, 0, bs * k, bs * (ppx(x, y) - x * k + shx), bs * (y - y * k + shy)); }
@@ -38,6 +38,8 @@ const Render = (() => {
     for (let i = 0; i < 4; i++) blobs.push({ x: rand(0, 360), y: rand(-200, 800), r: rand(90, 170), v: rand(6, 14) });
     // 가장 가까운 층: 빠르게 스쳐 가는 먼지 (깊이감). 판이 위로 좁아지니 양옆으로 넓게 뿌린다
     for (let i = 0; i < 16; i++) dust.push({ x: rand(-160, 520), y: rand(0, 800), v: rand(420, 600), l: rand(12, 26) });
+    // 다가오는 별: 소실점(화면 위 먼 곳)에서 퍼져 나오며 커지고 빨라진다 → 앞으로 날아가는 느낌
+    for (let i = 0; i < 90; i++) fstars.push({ x: rand(-260, 620), y: rand(0, 800), v: rand(70, 150) });
     addEventListener('resize', R.resize); R.resize();
   };
   R.resize = function () {
@@ -51,39 +53,164 @@ const Render = (() => {
     PV.cx = G.W / 2; PV.yn = G.H * 0.82; PV.yv = -G.H * 1.15;
     if (skyS) R.makeSky(skyS);
   };
-  R.makeSky = function (S) {
-    skyS = S; sky = document.createElement('canvas');
-    sky.width = G.W; sky.height = G.H;
-    const k = sky.getContext('2d'), g = k.createLinearGradient(0, 0, 0, G.H);
-    g.addColorStop(0, S.sky[0]); g.addColorStop(1, S.sky[1]);
-    k.fillStyle = g; k.fillRect(0, 0, G.W, G.H);
-    // 멀리 보이는 행성
-    const px = G.W * 0.78, py = G.H * 0.22, pr = 46;
-    const pg = k.createRadialGradient(px - 14, py - 14, 4, px, py, pr);
-    pg.addColorStop(0, S.sky[2]); pg.addColorStop(1, S.sky[0]);
-    k.globalAlpha = 0.45; k.fillStyle = pg; k.beginPath(); k.arc(px, py, pr, 0, Math.PI * 2); k.fill();
-    k.globalAlpha = 0.25; k.strokeStyle = S.sky[2]; k.lineWidth = 2;
-    k.beginPath(); k.ellipse(px, py, pr * 1.6, pr * 0.35, -0.3, 0, Math.PI * 2); k.stroke();
-    k.globalAlpha = 1;
-    // 중심부: 아래쪽이 월드 색으로 물듦 / 보스 둥지: 위가 어둡고 가장자리가 붉게
-    const depth = S.k || 0;
-    if (depth >= 1) {
-      const d = k.createLinearGradient(0, G.H * 0.4, 0, G.H); d.addColorStop(0, S.sky[2] + '00'); d.addColorStop(1, S.sky[2] + '40');
-      k.fillStyle = d; k.fillRect(0, 0, G.W, G.H);
+  // ── 우주 배경 ──
+  // 층: 성운 그림(아주 천천히 흐름) → 먼 행성·위성 → 반짝이는 먼 별 → 다가오는 별(소실점에서 퍼짐) → 소품 → 스치는 운석 → 먼지
+  // 의뢰 그림(bg_w0~9, planet_w0~9, moon_1~3, rock_1~4)이 있으면 그것을, 없으면 코드로 그린 그림을 쓴다.
+  const SC = 2, TAU2 = Math.PI * 2;
+  const hx = a => Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+  let skyPanMax = 0;
+  const planets = [], fstars = [], rocks = [], rockTex = [], glowTex = {};
+  let rockT = 3;
+  function glowOf(col) {
+    if (glowTex[col]) return glowTex[col];
+    const g = document.createElement('canvas'); g.width = g.height = 64; const k = g.getContext('2d'), gr = k.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, col + 'ff'); gr.addColorStop(0.25, col + '88'); gr.addColorStop(1, col + '00');
+    k.fillStyle = gr; k.fillRect(0, 0, 64, 64); return (glowTex[col] = g);
+  }
+  function paintNebula(k, W, H, S) {
+    const r = Rng.make(1000 + (S.world || 0) * 77), Rr = (a, b) => a + (b - a) * r();
+    const g = k.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, S.sky[0]); g.addColorStop(0.45, S.sky[1]); g.addColorStop(1, S.sky[0]);
+    k.fillStyle = g; k.fillRect(0, 0, W, H);
+    // 비스듬한 띠를 따라 밝은 구름을 겹쳐 성운을 만든다
+    const ang = Rr(-0.5, 0.5), cx = W * Rr(0.35, 0.65), u = W / 360;
+    k.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 60; i++) {
+      const tp = Rr(-0.1, 1.1), y = tp * H, x = cx + Math.tan(ang) * (tp - 0.5) * H * 0.5 + Rr(-1, 1) * W * 0.32 * (0.3 + r());
+      const rad = Rr(30, 190) * u, col = r() < 0.6 ? S.sky[2] : S.sky[1];
+      const gr = k.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, col + hx(Rr(0.05, 0.15))); gr.addColorStop(1, col + '00');
+      k.fillStyle = gr; k.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
-    if (depth >= 2) {
-      const v = k.createRadialGradient(G.W / 2, G.H / 2, G.H * 0.3, G.W / 2, G.H / 2, G.H * 0.75);
-      v.addColorStop(0, 'rgba(120,0,30,0)'); v.addColorStop(1, 'rgba(120,0,30,0.45)');
-      k.fillStyle = v; k.fillRect(0, 0, G.W, G.H);
+    // 띠 가운데 밝은 심
+    for (let i = 0; i < 10; i++) {
+      const tp = Rr(0, 1), y = tp * H, x = cx + Math.tan(ang) * (tp - 0.5) * H * 0.5 + Rr(-1, 1) * W * 0.08, rad = Rr(20, 70) * u;
+      const gr = k.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, '#ffffff' + hx(Rr(0.04, 0.09))); gr.addColorStop(1, '#ffffff00');
+      k.fillStyle = gr; k.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    // 어두운 먼지 줄기
+    k.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 18; i++) {
+      const tp = Rr(0, 1), y = tp * H, x = cx + Math.tan(ang) * (tp - 0.5) * H * 0.5 + Rr(-1, 1) * W * 0.2, rad = Rr(25, 90) * u;
+      const gr = k.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, S.sky[0] + hx(Rr(0.2, 0.45))); gr.addColorStop(1, S.sky[0] + '00');
+      k.fillStyle = gr; k.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    // 별: 아주 작은 별 많이 + 빛 번지는 별 + 십자 빛 별
+    for (let i = 0; i < 900; i++) {
+      k.globalAlpha = Rr(0.15, 0.85); k.fillStyle = r() < 0.7 ? '#ffffff' : r() < 0.5 ? '#bcd6ff' : '#ffe2c0';
+      const sz = Rr(0.6, 1.8) * u * 0.5; k.fillRect(Rr(0, W), Rr(0, H), sz, sz);
+    }
+    k.globalAlpha = 1; k.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 36; i++) {
+      const x = Rr(0, W), y = Rr(0, H), rad = Rr(3, 9) * u * 0.5, gr = k.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, '#ffffffcc'); gr.addColorStop(0.3, '#cfe0ff55'); gr.addColorStop(1, '#cfe0ff00');
+      k.fillStyle = gr; k.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = Rr(0, W), y = Rr(0, H), L = Rr(10, 22) * u;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const gr = k.createLinearGradient(x - dx * L, y - dy * L, x + dx * L, y + dy * L);
+        gr.addColorStop(0, '#ffffff00'); gr.addColorStop(0.5, '#ffffffcc'); gr.addColorStop(1, '#ffffff00');
+        k.fillStyle = gr; k.fillRect(x - dx * L - dy, y - dy * L - dx, dx * L * 2 + dy * 2, dy * L * 2 + dx * 2);
+      }
+    }
+    k.globalCompositeOperation = 'source-over';
+  }
+  // 코드로 그린 행성: 빛이 왼쪽 위에서 오는 구 + 줄무늬/구덩이 + 대기 테두리 (+ 고리)
+  function makePlanet(R, base, band, r, opt = {}) {
+    const pad = opt.ring ? R * 1.0 : R * 0.3, half = R + pad, size = Math.ceil(half * 2 * SC);
+    const cv2 = document.createElement('canvas'); cv2.width = cv2.height = size;
+    const k = cv2.getContext('2d'); k.scale(SC, SC);
+    const o = half, ringTilt = -0.35;
+    const ringHalf = front => {
+      k.save(); k.translate(o, o); k.rotate(ringTilt); k.beginPath();
+      k.ellipse(0, 0, R * 1.75, R * 0.42, 0, front ? 0 : Math.PI, front ? Math.PI : TAU2);
+      k.lineWidth = R * 0.11; k.strokeStyle = band + '4a'; k.stroke();
+      k.lineWidth = R * 0.03; k.strokeStyle = '#ffffff33'; k.stroke(); k.restore();
+    };
+    if (opt.ring) ringHalf(false);
+    k.save(); k.beginPath(); k.arc(o, o, R, 0, TAU2); k.clip();
+    k.fillStyle = base; k.fillRect(o - R, o - R, R * 2, R * 2);
+    if (opt.bands) {
+      k.save(); k.translate(o, o); k.rotate(-0.25);
+      for (let i = 0; i < 11; i++) { k.globalAlpha = 0.1 + r() * 0.22; k.fillStyle = r() < 0.55 ? band : '#000000'; k.fillRect(-R * 1.3, -R + r() * R * 2, R * 2.6, R * (0.04 + r() * 0.16)); }
+      k.restore(); k.globalAlpha = 1;
+    } else {
+      for (let i = 0; i < 9; i++) { const a = r() * TAU2, d = r() * R * 0.85, cr = R * (0.05 + r() * 0.13); Art.ell(k, o + Math.cos(a) * d, o + Math.sin(a) * d, cr, cr * 0.85, 0, 'rgba(0,0,0,0.18)'); Art.ell(k, o + Math.cos(a) * d - cr * 0.2, o + Math.sin(a) * d - cr * 0.2, cr * 0.6, cr * 0.5, 0, 'rgba(255,255,255,0.08)'); }
+    }
+    let gr = k.createRadialGradient(o - R * 0.45, o - R * 0.5, 0, o - R * 0.45, o - R * 0.5, R * 1.1);
+    gr.addColorStop(0, 'rgba(255,255,255,0.38)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.05)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    k.fillStyle = gr; k.fillRect(o - R, o - R, R * 2, R * 2);
+    gr = k.createRadialGradient(o - R * 0.55, o - R * 0.6, R * 0.2, o - R * 0.3, o - R * 0.35, R * 1.9);
+    gr.addColorStop(0, 'rgba(0,0,12,0)'); gr.addColorStop(0.45, 'rgba(0,0,12,0.05)'); gr.addColorStop(0.8, 'rgba(0,0,12,0.75)'); gr.addColorStop(1, 'rgba(0,0,12,0.95)');
+    k.fillStyle = gr; k.fillRect(o - R, o - R, R * 2, R * 2);
+    k.restore();
+    // 대기: 빛을 받는 쪽 테두리가 은은하게 빛남
+    k.globalCompositeOperation = 'lighter';
+    gr = k.createRadialGradient(o, o, R * 0.9, o, o, R * 1.22);
+    gr.addColorStop(0, band + '00'); gr.addColorStop(0.35, band + '55'); gr.addColorStop(1, band + '00');
+    k.fillStyle = gr; k.beginPath(); k.arc(o, o, R * 1.22, 0, TAU2); k.fill();
+    k.globalCompositeOperation = 'source-over';
+    if (opt.ring) ringHalf(true);
+    return { cv: cv2, half };
+  }
+  function makeRock(r) {
+    const R = 40, size = R * 2.4 * SC, cv2 = document.createElement('canvas'); cv2.width = cv2.height = size;
+    const k = cv2.getContext('2d'); k.scale(SC, SC); const o = R * 1.2, n = 11;
+    k.beginPath();
+    for (let i = 0; i < n; i++) { const a = i / n * TAU2, d = R * (0.72 + r() * 0.3); k.lineTo(o + Math.cos(a) * d, o + Math.sin(a) * d * 0.85); }
+    k.closePath(); k.save(); k.clip();
+    k.fillStyle = '#3a3440'; k.fillRect(0, 0, o * 2, o * 2);
+    for (let i = 0; i < 6; i++) { const a = r() * TAU2, d = r() * R * 0.6, cr = R * (0.08 + r() * 0.16); Art.ell(k, o + Math.cos(a) * d, o + Math.sin(a) * d, cr, cr * 0.8, 0, 'rgba(0,0,0,0.3)'); }
+    let gr = k.createRadialGradient(o - R * 0.5, o - R * 0.55, 0, o - R * 0.4, o - R * 0.45, R * 1.5);
+    gr.addColorStop(0, 'rgba(255,240,220,0.45)'); gr.addColorStop(0.45, 'rgba(120,110,130,0.1)'); gr.addColorStop(1, 'rgba(0,0,8,0.85)');
+    k.fillStyle = gr; k.fillRect(0, 0, o * 2, o * 2); k.restore();
+    return cv2;
+  }
+  R.makeSky = function (S) {
+    skyS = S;
+    const w = S.world || 0, bg = Sprites.get('bg_w' + w), SW = G.W * SC, SH = Math.round(G.H * 1.5) * SC;
+    sky = document.createElement('canvas'); sky.width = SW;
+    // 의뢰 배경: 가로를 맞추고, 화면보다 짧으면 위아래 뒤집은 그림을 이어 붙여 길게 (천천히 왕복하니 이음새가 거울처럼 자연스러움)
+    if (bg) {
+      const h = Math.round(bg.im.height * SW / bg.im.width), need = Math.round(G.H * SC * 1.3), k2 = sky.getContext('2d');
+      sky.height = h >= need ? h : h * 2;
+      k2.drawImage(bg.im, 0, 0, SW, h);
+      if (h < need) { k2.save(); k2.translate(0, h * 2); k2.scale(1, -1); k2.drawImage(bg.im, 0, 0, SW, h); k2.restore(); }
+    }
+    else { sky.height = SH; paintNebula(sky.getContext('2d'), SW, SH, S); }
+    skyPanMax = Math.max(0, sky.height - G.H * SC);
+    // 먼 행성 1개 + 위성 1~2개
+    const r = Rng.make(500 + w * 31);
+    planets.length = 0;
+    const pim = Sprites.get('planet_w' + w), side = r() < 0.5 ? -1 : 1;
+    const big = pim ? { im: pim.im, half: 95 } : makePlanet(52 + r() * 26, S.sky[1], S.sky[2], r, { bands: r() < 0.6, ring: r() < 0.45 });
+    planets.push({ tex: big, x: G.W / 2 + side * G.W * (0.22 + r() * 0.18), y: G.H * (0.05 + r() * 0.3), v: 2.2, s: 1 });
+    for (let i = 0; i < 1 + (r() < 0.5 ? 1 : 0); i++) {
+      const mim = Sprites.get('moon_' + (1 + Math.floor(r() * 3)));
+      const moon = mim ? { im: mim.im, half: 22 } : makePlanet(12 + r() * 10, '#8a8496', S.sky[2], r, {});
+      planets.push({ tex: moon, x: G.W / 2 - side * G.W * (0.1 + r() * 0.3), y: G.H * (0.1 + r() * 0.6), v: 4 + r() * 3, s: 1 });
     }
     props.length = 0;
-    for (let i = 0; i < 5 + depth * 3; i++) props.push({ x: rand(-G.W * 0.45, G.W * 1.45), y: rand(-G.H, G.H), s: rand(0.8, 1.6), rot: rand(0, 6), v: rand(40, 70), w: S.world || 0 });
+    const depth = S.k || 0;
+    for (let i = 0; i < 5 + depth * 3; i++) props.push({ x: rand(-G.W * 0.45, G.W * 1.45), y: rand(-G.H, G.H), s: rand(0.8, 1.6), rot: rand(0, 6), v: rand(40, 70), w });
   };
+  R.onArt = function (name) { if (skyS && /^(bg_|planet_|moon_)/.test(name)) R.makeSky(skyS); if (/^rock_/.test(name)) rockTex.length = 0; };
   R.updateStars = function (dt) {
     const sp = G.state === 'play' && G.phase === 'warn' ? 3 : 1;
-    for (const s of G.stars) { s.y += (8 + s.z * 34) * dt * sp; if (s.y > G.H) { s.y = -2; s.x = rand(0, G.W); } }
+    for (const s of G.stars) { s.y += (3 + s.z * 10) * dt * sp; if (s.y > G.H) { s.y = -2; s.x = rand(0, G.W); } }
     for (const b of blobs) { b.y += b.v * dt; if (b.y - b.r > G.H) { b.y = -b.r; b.x = rand(0, G.W); } }
-    floorZ += 0.045 * dt * sp;
+    for (const q of planets) { q.y += q.v * dt; if (q.y - q.tex.half > G.H) { q.y = -q.tex.half - rand(80, 300); q.x = rand(G.W * 0.15, G.W * 0.85); } }
+    for (const f of fstars) { const k = pk(f.y); f.y += f.v * k * k * k * dt * sp; if (f.y > G.H + 10) { f.y = rand(-40, 0); f.x = rand(-260, 620); } }
+    if ((rockT -= dt) <= 0 && G.state !== 'title') {
+      rockT = rand(5, 10);
+      const left = Math.random() < 0.5;
+      rocks.push({ x: left ? rand(-150, -10) : rand(G.W + 10, G.W + 150), y: -120, v: rand(160, 240), s: rand(0.9, 1.8), rot: rand(0, 6), vr: rand(-1, 1), i: Math.floor(rand(0, 4)) });
+    }
+    for (const q of rocks) { const k = pk(q.y); q.y += q.v * k * k * dt * sp; q.rot += q.vr * dt; if (q.y > G.H + 150) q.gone = true; }
+    for (let i = rocks.length - 1; i >= 0; i--) if (rocks[i].gone) rocks.splice(i, 1);
     for (const d of dust) { const k = pk(d.y); d.y += d.v * k * k * dt * sp; if (d.y > G.H + 30) { d.y = -30; d.x = rand(-G.W * 0.45, G.W * 1.45); } }
     for (const p of props) { const k = pk(p.y); p.y += p.v * k * k * dt * sp; p.rot += dt * 0.3; if (p.y > G.H + 60) { p.y = -60; p.x = rand(-G.W * 0.45, G.W * 1.45); } }
   };
@@ -106,30 +233,27 @@ const Render = (() => {
     for (const p of props) { pj(p.x, p.y); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(p.s, p.s); PROP[p.w](p); }
     unpj();
   }
-  // 바닥 격자: 깊이(z)로 같은 간격 → 화면에서는 멀수록 촘촘. 가까이 다가오며 흐른다
-  function drawFloor() {
-    const W = G.W, H = G.H, tint = skyS ? skyS.sky[2] : '#7fe0ff';
-    const kTop = pk(0), kBot = pk(H + 2), zTop = 1 / kTop, zBot = 1 / kBot, dz = 0.034;
-    c.globalCompositeOperation = 'lighter'; c.strokeStyle = tint;
-    let z = zBot + dz - ((floorZ + zBot) % dz);
-    for (; z < zTop; z += dz) {
-      const k = 1 / z, y = PV.yv + (PV.yn - PV.yv) * k, f = (k - kTop) / (kBot - kTop);
-      c.globalAlpha = 0.04 + 0.2 * f * f; c.lineWidth = 0.7 + f * 1.0;
-      c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke();
+  // 다가오는 별과 스치는 운석
+  function drawFlowStars() {
+    const k0 = pk(0), k1 = pk(G.H), warp = G.state === 'play' && G.phase === 'warn';
+    c.globalCompositeOperation = 'lighter'; c.fillStyle = '#e8f0ff';
+    for (const f of fstars) {
+      const k = pk(f.y), a = (k - k0) / (k1 - k0), x = ppx(f.x, f.y), sz = 0.5 + 1.5 * a * a;
+      c.globalAlpha = 0.15 + 0.75 * a;
+      c.fillRect(x - sz / 2, f.y, sz, sz + f.v * k * k * k * (warp ? 0.09 : 0.018));
     }
-    c.lineWidth = 1; c.globalAlpha = 1;
-    const g = c.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, tint + '00'); g.addColorStop(0.5, tint + '18'); g.addColorStop(1, tint + '48');
-    c.strokeStyle = g; c.beginPath();
-    for (let i = -9; i <= 9; i++) { const X = PV.cx + i * 44; c.moveTo(ppx(X, H + 2), H + 2); c.lineTo(ppx(X, 0), 0); }
-    c.stroke();
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    // 먼 곳 안개: 위쪽(멀리)을 하늘색으로 덮어 깊이를 준다
-    const sk = skyS ? skyS.sky[0] : '#0b0618', fg = c.createLinearGradient(0, 0, 0, H * 0.42);
-    fg.addColorStop(0, sk + 'cc'); fg.addColorStop(1, sk + '00');
-    c.fillStyle = fg; c.fillRect(0, 0, W, H * 0.42);
   }
-
+  function drawRocks() {
+    if (!rocks.length) return;
+    if (!rockTex.length) for (let i = 0; i < 4; i++) { const sp = Sprites.get('rock_' + (i + 1)); rockTex.push(sp ? sp.im : makeRock(Rng.make(90 + i))); }
+    for (const q of rocks) {
+      const im = rockTex[q.i % rockTex.length], sz = 96 * q.s;
+      pj(q.x, q.y); c.translate(q.x, q.y); c.rotate(q.rot);
+      c.globalAlpha = 0.95; c.drawImage(im, -sz / 2, -sz / 2, sz, sz);
+    }
+    c.globalAlpha = 1; unpj();
+  }
   function txt(s, x, y, size, color, align = 'left', font = FD) {
     c.font = `${size}px ${font}`; c.textAlign = align; c.textBaseline = 'middle';
     const w = c.measureText(s).width, max = align === 'center' ? G.W - 20 : G.W * 0.6;
@@ -139,8 +263,14 @@ const Render = (() => {
   }
 
   function drawBg() {
-    // 화면 비율에 맞춰 늘릴 때 반올림으로 맨 아래 1픽셀이 남을 수 있어서 2만큼 더 그린다
-    if (sky) c.drawImage(sky, 0, 0, G.W, G.H + 2); else { c.fillStyle = '#0b0618'; c.fillRect(0, 0, G.W, G.H + 2); }
+    // 성운 그림은 아주 천천히 위아래로 흐른다 (몇 분에 한 번 왕복). 아래 1픽셀이 남지 않게 2만큼 더 그린다
+    if (sky) {
+      const pan = skyPanMax * (0.5 - 0.5 * Math.cos(G.time * 0.02));
+      c.drawImage(sky, 0, pan, sky.width, G.H * SC, 0, 0, G.W, G.H + 2);
+    } else { c.fillStyle = '#0b0618'; c.fillRect(0, 0, G.W, G.H + 2); }
+    c.globalAlpha = 0.82;
+    for (const q of planets) { const t = q.tex, im = t.cv || t.im, h = t.half; c.drawImage(im, q.x - h, q.y - h, h * 2, h * 2); }
+    c.globalAlpha = 1;
     const tint = skyS ? skyS.sky[2] : '#ffffff';
     c.globalCompositeOperation = 'lighter';
     for (const b of blobs) {
@@ -149,13 +279,14 @@ const Render = (() => {
       c.fillStyle = g; c.fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
     }
     for (const s of G.stars) {
-      c.globalAlpha = 0.3 + s.z * 0.7; c.fillStyle = s.z > 0.8 ? '#fff' : '#bcd6ff';
+      c.globalAlpha = (0.2 + s.z * 0.5) * (0.75 + 0.25 * Math.sin(G.time * (1 + s.z * 3) + s.x)); c.fillStyle = s.z > 0.8 ? '#fff' : '#bcd6ff';
       const len = G.phase === 'warn' && G.state === 'play' ? 10 * s.z : 1.4 * s.z + 0.6;
       c.fillRect(s.x, s.y, 1.4 * s.z + 0.4, len);
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    drawFloor();
+    drawFlowStars();
     drawProps();
+    drawRocks();
     c.strokeStyle = 'rgba(220,235,255,0.16)';
     c.beginPath();
     for (const d of dust) { const k = pk(d.y); c.lineWidth = 1.4 * k; c.moveTo(ppx(d.x, d.y), d.y); c.lineTo(ppx(d.x, d.y + d.l * k), d.y + d.l * k); }
@@ -240,7 +371,10 @@ const Render = (() => {
       pj(b.x, b.y);
       if (b.homing && !b.sting) {
         c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.vy, b.vx));
-        c.fillStyle = '#ff8c42'; c.fillRect(-6, -2, 12, 4); c.fillStyle = '#fff'; c.fillRect(2, -1, 5, 2); c.restore();
+        const ms = Sprites.get('item_missile');
+        if (ms) { c.rotate(Math.PI / 2); Sprites.blit(c, ms, 16); }
+        else { c.fillStyle = '#ff8c42'; c.fillRect(-6, -2, 12, 4); c.fillStyle = '#fff'; c.fillRect(2, -1, 5, 2); }
+        c.restore();
       } else if (b.drone) { Art.ell(c, b.x, b.y, 2.5, 5, 0, '#ffd23f'); }
       else if (b.sting) { Art.ell(c, b.x, b.y, 2.5, 2.5, 0, '#ffe066'); }
       else if (b.big) { Art.ell(c, b.x, b.y, 6, 14, 0, 'rgba(255,93,115,0.5)'); Art.ell(c, b.x, b.y, 3, 10, 0, '#fff0f3'); }
@@ -282,6 +416,8 @@ const Render = (() => {
   function drawChest(it) {
     const k = 0.5 + 0.5 * Math.sin(G.time * 6);
     c.globalCompositeOperation = 'lighter'; Art.ell(c, 0, 0, 22, 22, 0, `rgba(255,210,63,${0.18 + 0.12 * k})`); c.globalCompositeOperation = 'source-over';
+    const sp = Sprites.get('item_chest');
+    if (sp) { c.translate(0, Math.sin(G.time * 4) * 1.5); Sprites.blit(c, sp, 30); return; }
     c.fillStyle = '#8a4b14'; c.fillRect(-11, -6, 22, 14); c.fillStyle = '#c8741e'; c.fillRect(-12, -10, 24, 6);
     c.fillStyle = '#ffd23f'; c.fillRect(-2, -10, 4, 18); c.fillRect(-12, -5, 24, 2);
   }
@@ -315,10 +451,11 @@ const Render = (() => {
     c.globalCompositeOperation = 'source-over';
     const ns = Arms.saws(p);
     if (ns) {
-      const R = Arms.sawR(p), evo = p.ev.saw;
+      const R = Arms.sawR(p), evo = p.ev.saw, ssp = Sprites.get(evo && Sprites.get('item_sawEvo') ? 'item_sawEvo' : 'item_saw');
       for (let i = 0; i < ns; i++) {
         const a = p.sawA + i * Math.PI * 2 / ns, x = p.x + Math.cos(a) * R, y = p.y + Math.sin(a) * R;
         pj(x, y); c.translate(x, y); c.rotate(G.time * 14);
+        if (ssp) { Sprites.blit(c, ssp, 24); continue; }
         c.fillStyle = evo ? '#ffd23f' : '#cfd8e6'; c.beginPath();
         for (let k = 0; k < 16; k++) { const rr = k % 2 ? 7 : 11; const aa = k * Math.PI / 8; c.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); }
         c.closePath(); c.fill(); Art.ell(c, 0, 0, 3.5, 3.5, 0, '#4a5568');
@@ -352,6 +489,11 @@ const Render = (() => {
     unpj();
     if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0) return;
     pj(p.x, p.y);
+    c.globalCompositeOperation = 'lighter';
+    const fl = 0.85 + 0.15 * Math.sin(G.time * 40);
+    c.globalAlpha = 0.7; c.drawImage(glowOf('#7fd8ff'), p.x - 14 * fl, p.y + 4, 28 * fl, 34 * fl);
+    c.globalAlpha = 0.35; c.drawImage(glowOf('#b8e6ff'), p.x - 34, p.y - 30, 68, 68);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     // 좌우로 움직이면 기체가 기울어짐 (돌면서 폭이 줄어드는 것처럼)
     const tl = p.tilt || 0;
     c.save(); c.translate(p.x, p.y); c.rotate(tl * 0.16); c.scale(1 - Math.abs(tl) * 0.24, 1); Ships.cur.draw(c, G.time);
@@ -383,7 +525,8 @@ const Render = (() => {
       const k = q.life / q.max;
       pj(q.x, q.y);
       c.globalAlpha = Math.max(0, k);
-      if (q.ring) { c.strokeStyle = q.c; c.lineWidth = 3 * k; c.beginPath(); c.arc(q.x, q.y, q.s * (1 - k) + 2, 0, Math.PI * 2); c.stroke(); }
+      if (q.glow) { const sz = q.s * (1.4 - k * 0.4); c.globalAlpha = k * 0.55; c.drawImage(glowOf(q.c), q.x - sz, q.y - sz, sz * 2, sz * 2); }
+      else if (q.ring) { c.strokeStyle = q.c; c.lineWidth = 3 * k; c.beginPath(); c.arc(q.x, q.y, q.s * (1 - k) + 2, 0, Math.PI * 2); c.stroke(); }
       else if (q.chunk) { c.save(); c.translate(q.x, q.y); c.rotate(q.rot); c.fillStyle = q.c; c.fillRect(-q.s / 2, -q.s / 3, q.s, q.s * 0.66); c.restore(); }
       else { c.fillStyle = q.c; c.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s); }
     }

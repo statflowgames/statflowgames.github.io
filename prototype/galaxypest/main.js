@@ -16,7 +16,7 @@ const UI = {
       const lv = G.p.lv[u.id] || 0, b = document.createElement('button');
       b.className = 'card' + (u.isNew ? ' new' : '');
       const tag = u.tag != null ? u.tag : u.max < 99 ? `Lv ${lv} → ${lv + 1}` : '';
-      b.innerHTML = `<div class="ic">${u.icon}</div><div class="nm">${u.name}${tag ? `<small>${tag}</small>` : ''}</div><div class="ds">${u.desc}</div>` +
+      b.innerHTML = `<div class="ic">${Sprites.iconHtml(u.id, u.icon)}</div><div class="nm">${u.name}${tag ? `<small>${tag}</small>` : ''}</div><div class="ds">${u.desc}</div>` +
         (u.hint ? `<div class="hint">${u.hint}</div>` : '');
       b.onclick = () => {
         if (performance.now() - opened < 300 || G.state !== 'levelup') return;
@@ -313,6 +313,7 @@ function frame(now) {
 }
 
 I18n.bind();
+Sprites.load();
 Render.init();
 I18n.set(I18n.detect());
 setupInput($('game'));

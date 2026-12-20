@@ -46,7 +46,11 @@ function part(x, y, c, n, spd = 120, size = 3, life = 0.5) {
 function debris(x, y, c, n) {
   for (let i = 0; i < n && G.parts.length < 500; i++) G.parts.push({ x, y, vx: rand(-90, 90), vy: rand(-220, -110), ay: 520, c, s: rand(3, 5), life: rand(0.5, 0.8), max: 0.8, chunk: true, rot: rand(0, 6), vr: rand(-12, 12) });
 }
-function ring(x, y, c, r) { G.parts.push({ x, y, vx: 0, vy: 0, c, s: r, life: 0.35, max: 0.35, ring: true }); }
+function ring(x, y, c, r) {
+  G.parts.push({ x, y, vx: 0, vy: 0, c, s: r, life: 0.35, max: 0.35, ring: true });
+  // 터지는 순간 주변이 잠깐 밝아짐
+  if (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)) G.parts.push({ x, y, vx: 0, vy: 0, c, s: r * 1.6, life: 0.28, max: 0.28, glow: true });
+}
 function text(x, y, txt, c = '#fff', size = 12) { G.texts.push({ x, y, txt, c, size, life: 0.9 }); }
 
 const COLORS = { mosquito: '#ff5d73', fly: '#2de2a6', ladybug: '#e63946', firefly: '#fff27a', spider: '#c77dff', roach: '#c98a4b', beetle: '#5ef2ff',
