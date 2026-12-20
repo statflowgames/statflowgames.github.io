@@ -119,13 +119,13 @@ function drawHero(t) {
     Art.ell(c, 150, y, 2.5, 7, 0, 'rgba(45,226,166,0.8)');
   }
   c.globalCompositeOperation = 'source-over';
-  put(Art.spider, 52, 46 + bob(0), 1.6); c.strokeStyle = 'rgba(230,220,255,0.3)'; c.beginPath(); c.moveTo(52, 0); c.lineTo(52, 32 + bob(0)); c.stroke();
-  put(Art.butterfly, 248, 46 + bob(1), 1.3);
-  put(Art.mosquito, 108, 28 + bob(2), 1.4);
-  put(Art.firefly, 196, 26 + bob(3), 1.5);
-  put(Art.roach, 30, 120 + bob(4), 1.3, -0.6);
-  put(Art.stag, 272, 128 + bob(5), 1.2);
-  put(Art.ladybug, 214, 98 + bob(6), 1.2);
+  put(ENEMIES.spider.draw, 52, 46 + bob(0), 1.6); c.strokeStyle = 'rgba(230,220,255,0.3)'; c.beginPath(); c.moveTo(52, 0); c.lineTo(52, 32 + bob(0)); c.stroke();
+  put(ENEMIES.butterfly.draw, 248, 46 + bob(1), 1.3);
+  put(ENEMIES.mosquito.draw, 108, 28 + bob(2), 1.4);
+  put(ENEMIES.firefly.draw, 196, 26 + bob(3), 1.5);
+  put(ENEMIES.roach.draw, 30, 120 + bob(4), 1.3, -0.6);
+  put(ENEMIES.stag.draw, 272, 128 + bob(5), 1.2);
+  put(ENEMIES.ladybug.draw, 214, 98 + bob(6), 1.2);
   // 가운데 방역선: 고르고 있는 기체 (잠겼으면 실루엣)
   drawShipAt(c, SHIPS[Ships.view], 150, 160 + bob(1, 3), 2.2, t);
 }
@@ -174,7 +174,7 @@ function drawDex(t) {
     const s = boss ? cv.height / (k === 'lunamoth' || k === 'mother' ? 190 : 150) : cv.height / 50;
     c.translate(cv.width / 2, cv.height / 2); c.scale(s, s);
     const fake = { dashing: false, phase: 0, hue: 300, trail: null };
-    Art[k](c, seen ? t : 0, fake);
+    (BOSSES[k] || ENEMIES[k]).draw(c, seen ? t : 0, fake);
     if (!seen) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#1c1430'; c.fillRect(0, 0, cv.width, cv.height); }
   });
 }

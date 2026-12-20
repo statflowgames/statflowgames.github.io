@@ -30,8 +30,8 @@ const Share = {
       tx(t('eyebrow'), 70, 18, '#c6ff4d', F.body);
       tx(t('title'), 130, 64, '#ffffff');
       const boss = WORLDS[STAGES[G.stage].world].boss;
-      c.save(); c.translate(W / 2, 270); c.scale(2.2, 2.2); Art[boss](c, 1.2, { phase: 0 }); c.restore();
-      [['mosquito', 90, 400], ['ladybug', 450, 390], ['spider', 110, 220], ['firefly', 440, 230]].forEach(([k, x, y]) => { c.save(); c.translate(x, y); c.scale(2, 2); Art[k](c, 0.5, {}); c.restore(); });
+      c.save(); c.translate(W / 2, 270); c.scale(2.2, 2.2); (BOSSES[boss] || ENEMIES[boss]).draw(c, 1.2, { phase: 0 }); c.restore();
+      [['mosquito', 90, 400], ['ladybug', 450, 390], ['spider', 110, 220], ['firefly', 440, 230]].forEach(([k, x, y]) => { c.save(); c.translate(x, y); c.scale(2, 2); ENEMIES[k].draw(c, 0.5, {}); c.restore(); });
       c.save(); c.translate(W / 2, 430); c.scale(2.4, 2.4); Ships.cur.draw(c, 0.3); c.restore();
       if (newBest) { c.fillStyle = '#ffd23f'; c.beginPath(); c.roundRect(W / 2 - 70, 480, 140, 34, 17); c.fill(); tx(t('cardBest'), 505, 20, '#3a2a00', F.body); }
       tx(this.comma(G.score), 590, 72, '#ffffff');

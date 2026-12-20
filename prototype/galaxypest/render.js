@@ -230,6 +230,8 @@ const Render = (() => {
     p => { const k = 0.6 + 0.4 * Math.sin(G.time * 3 + p.x); Art.ell(c, 0, 0, 10, 10, 0, `rgba(255,45,85,${0.15 * k})`); Art.ell(c, 0, 0, 4, 4, 0, `rgba(255,120,150,${0.5 * k})`); c.strokeStyle = 'rgba(199,125,255,0.25)'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 16, 0, 6.3); c.stroke(); },
   ];
   function drawProps() {
+    // 의뢰 배경 그림이 있으면 코드로 그린 소품은 그림체가 달라 빼 둔다
+    if (skyS && Sprites.get('bg_w' + (skyS.world || 0))) return;
     for (const p of props) { pj(p.x, p.y); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(p.s, p.s); PROP[p.w](p); }
     unpj();
   }

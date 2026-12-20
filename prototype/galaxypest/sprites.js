@@ -42,7 +42,7 @@ const Sprites = (() => {
   function attach(name, sp) {
     let m;
     if ((m = name.match(/^bug_([a-z]+)$/)) && typeof ENEMIES !== 'undefined' && ENEMIES[m[1]]) {
-      const d = ENEMIES[m[1]]; d.draw = living('bug', m[1], d.draw, d.r * (sp.s || 2.4));
+      const d = ENEMIES[m[1]]; d.draw = living('bug', m[1], d.draw, d.r * (sp.s || 2.75));
     } else if ((m = name.match(/^boss_([a-z]+)$/)) && typeof BOSSES !== 'undefined' && BOSSES[m[1]]) {
       const d = BOSSES[m[1]]; d.draw = living('boss', m[1], d.draw, d.r * (sp.s || 2.6));
     } else if ((m = name.match(/^ship_(\w+)$/)) && typeof SHIPS !== 'undefined') {
