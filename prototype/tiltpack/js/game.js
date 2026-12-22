@@ -1,6 +1,6 @@
 // 캔버스 판: 상자 그리기, 애니메이션, 입력.
-import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve } from './core.js?v=1220221543';
-import { Sound } from './audio.js?v=1220221543';
+import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1222114650';
+import { Sound } from './audio.js?v=1222114650';
 
 const COL = {
   box: { f: '#d9a46a', d: '#b07c45', l: '#efc794' },
@@ -11,21 +11,27 @@ const COL = {
 const ease = t => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 
 export class Game {
-  constructor(cv, hooks) {
+  // demo = 설명 카드 속 작은 상자: 입력·소리·대기열 없이 정해진 동작만 반복
+  constructor(cv, hooks = {}, demo = false) {
     this.cv = cv; this.ctx = cv.getContext('2d');
-    this.hooks = hooks; // {onChange, onWin, onBreak}
+    this.hooks = hooks; // {onChange, onWin, onBreak, onDead}
+    this.demo = demo; this.squash = {}; this.pv = {};
     this.anim = null; this.shake = 0; this.shards = [];
     this.lidT = 0;
     this.speed = 1; // 테스트용 배속
     this.resize();
-    addEventListener('resize', () => this.resize());
-    this.bindInput();
+    this.onResize = () => this.resize();
+    addEventListener('resize', this.onResize);
+    if (!demo) this.bindInput();
     // requestAnimationFrame 이 멈추는 환경(숨은 탭 등)에서도 애니메이션이 끝나도록 타이머로 보조
     this.lastF = 0;
-    const loop = (t) => { this.lastF = performance.now(); this.frame(t); requestAnimationFrame(loop); };
+    const loop = (t) => { if (this.dead) return; this.lastF = performance.now(); this.frame(t); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
-    setInterval(() => { const n = performance.now(); if (n - this.lastF > 120) { this.lastF = n; this.frame(n); } }, 50);
+    this.timer = setInterval(() => { const n = performance.now(); if (n - this.lastF > 120) { this.lastF = n; this.frame(n); } }, 50);
   }
+
+  destroy() { this.dead = true; clearInterval(this.timer); removeEventListener('resize', this.onResize); }
+  sfx(n) { if (!this.demo) Sound.play(n); }
 
   // ---------- 상태 ----------
   load(level) {
@@ -34,9 +40,53 @@ export class Game {
     this.hist = [];
     this.rot = 0; this.px = null;
     this.anim = null; this.shards = []; this.lidT = 0; this.won = false;
-    this.disp = [];
+    this.squash = {}; this.stuck = false;
     this.fitPos();
+    this.changed();
+  }
+  // 상태가 바뀔 때마다: 다음 수의 결과를 미리 계산(떨어질 자리, 깨짐 경고)
+  changed() {
+    const pv = this.pv = {}; this.stuck = false;
+    if (this.st.broken == null && !isWin(this.st)) {
+      const cells = this.curCells();
+      const s1 = clone(this.st);
+      if (cells && drop(s1, this.rot, this.px).ok) {
+        pv.ok = true; pv.land = s1.placed[s1.placed.length - 1];
+        if (s1.broken != null) { pv.dropWhy = s1.why; pv.dropK = s1.broken; }
+      } else if (cells) { // 못 들어감: 돌리면 되는지, 입구가 막혔는지
+        pv.turn = rotations(cells).some(r => spawnXs(this.level, r.cells).some(x => {
+          const s2 = clone(this.st); return drop(s2, (this.rot + r.rot) % 4, x).ok; }));
+      }
+      for (const d of [-1, 1]) {
+        const s3 = clone(this.st); tilt(s3, d);
+        if (s3.broken != null) pv[d < 0 ? 'L' : 'R'] = { why: s3.why, k: s3.broken };
+      }
+    }
     this.hooks.onChange?.();
+    if (!this.demo) this.checkStuck();
+  }
+  // 더는 다 담을 수 없는 상태인지 잠깐 뒤에 확인
+  checkStuck() {
+    clearTimeout(this.stuckT);
+    const st = this.st; this.stuck = false;
+    if (st.broken != null || isWin(st) || !this.hist.length) return;
+    this.stuckT = setTimeout(() => {
+      if (this.st !== st || this.busy) return;
+      this.stuck = canWin(st) === false;
+      if (this.stuck) this.hooks.onStuck?.();
+    }, 60);
+  }
+  // 풀 수 있던 마지막 상태까지 한꺼번에 되돌리기. 되돌린 수를 돌려준다
+  rewind() {
+    if (this.busy) return 0;
+    let n = 0;
+    while (this.hist.length && (this.st.broken != null || canWin(this.st) === false)) { this.popHist(); n++; }
+    this.fitPos(); this.sfx('undo'); this.changed();
+    return n;
+  }
+  popHist() {
+    const h = this.hist.pop();
+    this.st = h.st; this.rot = h.rot; this.px = h.px; this.won = false; this.lidT = 0; this.shards = []; this.squash = {};
   }
   get busy() { return !!this.anim; }
   curCells() {
@@ -54,17 +104,11 @@ export class Game {
     if (!xs.length) { this.px = this.level.ex; return; }
     if (this.px == null || !xs.includes(this.px)) this.px = xs[Math.min(xs.length - 1, Math.max(0, (this.px ?? xs[0]) - xs[0]))] ?? xs[0];
   }
-  canDrop() {
-    const c = this.curCells();
-    if (!c || this.st.broken != null) return false;
-    if (!spawnXs(this.level, c).includes(this.px)) return false;
-    const s2 = clone(this.st);
-    return drop(s2, this.rot, this.px).ok;
-  }
+  canDrop() { return !!this.pv.ok; }
   rotate() {
     if (this.busy || !this.curCells() || this.st.broken != null) return;
     this.rot = (this.rot + 1) % 4; this.fitPos();
-    Sound.play('rot'); this.hooks.onChange?.();
+    this.sfx('rot'); this.changed();
   }
   movePiece(d) {
     const c = this.curCells(); if (!c || this.busy) return;
@@ -72,17 +116,17 @@ export class Game {
     const i = xs.indexOf(this.px);
     if (i < 0) return;
     const j = Math.max(0, Math.min(xs.length - 1, i + d));
-    if (j !== i) { this.px = xs[j]; Sound.play('rot'); this.hooks.onChange?.(); }
+    if (j !== i) { this.px = xs[j]; this.sfx('rot'); this.changed(); }
   }
   doDrop() {
     if (this.busy || this.won) return;
-    if (!this.canDrop()) { Sound.play('bad'); this.shake = 0.25; return; }
+    if (!this.canDrop()) { this.sfx('bad'); this.shake = 0.25; return; }
     const before = this.st.placed.map(p => [p.x, p.y]);
     const c = this.curCells(); const [, ph] = dims(c);
     this.hist.push({ st: clone(this.st), rot: this.rot, px: this.px });
     const r = drop(this.st, this.rot, this.px);
     before.push([this.px, -ph - 0.4]);
-    Sound.play('drop');
+    this.sfx('drop');
     this.rot = 0; this.px = null; this.fitPos();
     this.play(before, r.steps, [this.st.placed.length - 1]);
   }
@@ -91,26 +135,24 @@ export class Game {
     const before = this.st.placed.map(p => [p.x, p.y]);
     this.hist.push({ st: clone(this.st), rot: this.rot, px: this.px });
     const r = tilt(this.st, dir);
-    Sound.play('tilt');
+    this.sfx('tilt');
     this.play(before, r.steps, null);
   }
   undo() {
     if (this.busy || !this.hist.length) return;
-    const h = this.hist.pop();
-    this.st = h.st; this.rot = h.rot; this.px = h.px; this.won = false; this.lidT = 0;
-    this.shards = []; this.fitPos();
-    Sound.play('undo'); this.hooks.onChange?.();
+    this.popHist(); this.fitPos();
+    this.sfx('undo'); this.changed();
   }
-  restart() { if (!this.busy) { this.load(this.level); Sound.play('undo'); } }
+  restart() { if (!this.busy) { this.load(this.level); this.sfx('undo'); } }
 
   // 힌트: 지금 상태에서 다음 한 수. {k:'D'|'L'|'R'} 또는 null(되돌려야 함)
   hint() {
     if (this.busy || this.won) return undefined;
     if (this.st.broken != null) return null;
-    const sol = solve(this.level, 150000, this.st);
+    const sol = solve(this.level, 60000, this.st);
     if (!sol) return null;
     const a = sol.path[0];
-    if (a?.k === 'D') { this.rot = a.rot; this.px = a.x; this.hooks.onChange?.(); }
+    if (a?.k === 'D') { this.rot = a.rot; this.px = a.x; this.changed(); }
     return a;
   }
 
@@ -121,7 +163,7 @@ export class Game {
     this.load(this.level);
     for (const a of sol.path) {
       while (this.busy) await new Promise(r => setTimeout(r, 30));
-      if (a.k === 'D') { this.rot = a.rot; this.px = a.x; this.doDrop(); }
+      if (a.k === 'D') { this.rot = a.rot; this.px = a.x; this.changed(); this.doDrop(); }
       else this.doTilt(a.k === 'L' ? -1 : 1);
       await new Promise(r => setTimeout(r, 30));
     }
@@ -147,7 +189,7 @@ export class Game {
         segs.push({ t: 'move', a: cur, b: nxt, d: Math.max(34, 70 - i * 8), last: i === s.frames.length - 1 });
         cur = nxt;
       });
-      if (s.frames.length) segs.push({ t: 'land', pos: cur, d: 0, phase: s.phase });
+      if (s.frames.length) segs.push({ t: 'land', pos: cur, d: 0, phase: s.phase, moved: cur.map((p, k) => k).filter(k => { const p0 = s.frames.length > 1 ? s.frames[s.frames.length - 2] : before; return !p0[k] || p0[k][0] !== cur[k][0] || p0[k][1] !== cur[k][1]; }) });
       if (s.broken != null) { segs.push({ t: 'break', k: s.broken, pos: cur, d: 450 }); break; }
     }
     if (ang !== 0 && this.st.broken == null) segs.push({ t: 'rot', a: ang, b: 0, d: 220, pos: cur });
@@ -161,16 +203,16 @@ export class Game {
       const k = s.d ? Math.min(1, (now - A.t0) * this.speed / s.d) : 1;
       if (s.t === 'rot') { A.ang = s.a + (s.b - s.a) * ease(k); A.pos = s.pos; }
       else if (s.t === 'move') { A.pos = s.a.map((p, j) => { const q = s.b[j] || p; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }); }
-      else if (s.t === 'land' && !s.done) { s.done = true; Sound.play(s.phase === 'down' ? 'thud' : 'slide'); A.pos = s.pos; }
-      else if (s.t === 'break' && !s.done) { s.done = true; A.pos = s.pos; this.burst(s.k, s.pos); Sound.play('glass'); this.shake = 0.5; }
+      else if (s.t === 'land' && !s.done) { s.done = true; this.sfx(s.phase === 'down' ? 'thud' : 'slide'); A.pos = s.pos; if (s.phase === 'down') for (const k of s.moved) this.squash[k] = now; }
+      else if (s.t === 'break' && !s.done) { s.done = true; A.pos = s.pos; this.burst(s.k, s.pos); this.sfx('glass'); this.shake = 0.5; }
       if (k < 1) return;
       A.i++; A.t0 = now;
     }
   }
   afterAnim() {
-    this.hooks.onChange?.();
+    this.changed();
     if (this.st.broken != null) { this.hooks.onBreak?.(); return; }
-    if (isWin(this.st)) { this.won = true; this.lidT = 0.0001; Sound.play('lid'); Sound.play('win'); setTimeout(() => this.hooks.onWin?.(this.st.tilts), 750 / this.speed); }
+    if (isWin(this.st)) { this.won = true; this.lidT = 0.0001; this.sfx('lid'); this.sfx('win'); setTimeout(() => this.hooks.onWin?.(this.st.tilts), 750 / this.speed); }
   }
   burst(k, pos) {
     const p = this.st.placed[k]; if (!p) return;
@@ -188,14 +230,21 @@ export class Game {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   layout() {
-    const { w, h } = this.level;
-    const top = 3.4; // 상자 위 여유(칸)
-    const m = Math.max(w, h);
-    // 돌려도 같은 크기: 정사각 m×m 영역 + 위 여유
-    const c = Math.floor(Math.min(this.W * 0.86 / (m + 0.6), this.H / (m + top + 1.0)));
-    const cx = this.W / 2;
-    const cy = top * c + (this.H - top * c) / 2;
-    return { c, cx, cy };
+    const { w, h } = this.level, m = Math.max(w, h);
+    if (this.demo) { // 카드 속 작은 상자
+      if (/[LR]/.test(this.level.acts || '')) { // 돌아가는 모서리까지 들어오게
+        const c = Math.min(this.W / (m * 1.45), this.H / (m * 1.3 + 0.9));
+        return { c, cx: this.W / 2, cy: this.H - m * 0.67 * c };
+      }
+      const c = Math.min(this.W / (w + 0.6), this.H / (h + 1.9));
+      return { c, cx: this.W / 2, cy: this.H - (h + 0.45) * c / 2 };
+    }
+    const q = 66, top = 3.5; // 남은 짐 줄(px), 상자 위 여유(칸)
+    const H = this.H - q;
+    const c = Math.floor(Math.min(this.W * 0.86 / (m + 0.6), H / (m + top + 0.6), 74));
+    const side = h * c; // 세워 둔 상자 높이
+    const free = Math.max(0, H - top * c - m * c - c * 0.5);
+    return { c, cx: this.W / 2, cy: q + top * c + free * 0.45 + Math.max(side, m * c) / 2 };
   }
   frame(now) {
     if (!this.level) return;
@@ -234,10 +283,25 @@ export class Game {
       g.strokeStyle = 'rgba(255,255,255,.15)'; g.lineWidth = 2;
       g.beginPath(); g.moveTo(x + c * 0.2, y + c * 0.35); g.lineTo(x + c * 0.8, y + c * 0.35); g.moveTo(x + c * 0.2, y + c * 0.65); g.lineTo(x + c * 0.8, y + c * 0.65); g.stroke();
     }
-    // 짐
+    // 떨어질 자리 미리 보기
+    const pv = this.pv, idle = !this.anim && !this.won && this.st.broken == null;
+    if (idle && !this.demo && pv.land) drawGhost(g, pv.land.cells, ox + pv.land.x * c, oy + pv.land.y * c, c, !!pv.dropWhy, now);
+    // 짐 — 표정: 깨질 위험이 있으면 겁먹음, 기울일 때 책은 버팀, 다 담으면 웃음
+    const broke = this.st.broken != null && (!this.anim || this.anim.segs.slice(0, this.anim.i + 1).some(s => s.t === 'break'));
     this.st.placed.forEach((p, k) => {
       const q = pos[k] || [p.x, p.y];
-      drawPiece(g, p.t, p.cells, ox + q[0] * c, oy + q[1] * c, c, this.st.broken === k && (!this.anim || this.anim.segs.slice(0, this.anim.i + 1).some(s => s.t === 'break')));
+      const danger = idle && (pv.dropK === k || pv.L?.k === k || pv.R?.k === k);
+      const mood = broke && this.st.broken === k ? 'broken' : broke ? 'shock' : this.won ? 'happy'
+        : this.anim && this.anim.ang ? (p.t === T.HEAVY ? 'grit' : 'slide') : danger ? 'scared' : 'idle';
+      const [, ph] = dims(p.cells), X = ox + q[0] * c, Y = oy + q[1] * c;
+      const e = (now - (this.squash[k] ?? -1e9)) / 220;
+      let sy = e < 1 ? 1 - Math.sin(e * Math.PI) * (p.t === T.SOFT ? 0.22 : p.t === T.HEAVY ? 0.05 : 0.11) : 1;
+      if (this.won) sy = 1 + Math.sin(now / 110 + k) * 0.035;
+      g.save();
+      if (sy !== 1) { g.translate(0, Y + ph * c); g.scale(1, sy); g.translate(0, -(Y + ph * c)); }
+      if (danger) g.translate(Math.sin(now / 28 + k) * c * 0.018, 0);
+      drawPiece(g, p.t, p.cells, X, Y, c, mood === 'broken', false, { mood, now, seed: p.i });
+      g.restore();
     });
     // 뚜껑 날개 (입구만 열림)
     const lidH = c * 0.28;
@@ -273,15 +337,23 @@ export class Game {
     }
 
     // 다음 짐 (상자가 서 있고 멈췄을 때만)
-    if (!this.anim && !this.won && this.st.broken == null) {
+    this.hit = null;
+    let label = null;
+    if (idle && !this.level.items[this.st.next]?.hide) {
       const cells = this.curCells();
       if (cells) {
         const [, ph] = dims(cells);
         const ok = this.canDrop();
         const y = oy - lidH - ph * c - c * 0.35 + Math.sin(now / 300) * 3;
         g.globalAlpha = ok ? 1 : 0.55;
-        drawPiece(g, this.level.items[this.st.next].t, cells, ox + this.px * c, y, c, false);
+        const selfBreak = pv.dropWhy && pv.dropK === this.st.placed.length;
+        drawPiece(g, this.level.items[this.st.next].t, cells, ox + this.px * c + (selfBreak ? Math.sin(now / 28) * c * 0.02 : 0), y, c, false, false, { mood: selfBreak ? 'scared' : ok ? 'idle' : 'grit', now, seed: this.st.next });
         g.globalAlpha = 1;
+        const bigShape = cells.length > 1 && rotations(cells).length > 1;
+        if (pv.dropWhy) label = ['여기 넣으면 깨져요!', '#d63b41'];
+        else if (!ok) label = [pv.turn ? '짐을 톡 눌러 돌려요' : '입구가 막혔어요. 기울여요', '#a8562a'];
+        else if (this.level.teach && bigShape && !this.rot && this.st.next < 2) label = ['톡 누르면 돌아가요', '#8d7562'];
+        if (label) label.push(L.cx + ox + (this.px + dims(cells)[0] / 2) * c, L.cy + y - c * 0.32);
         if (!ok) { // 못 넣음 표시
           g.strokeStyle = '#e5484d'; g.lineWidth = 4;
           const [pw] = dims(cells);
@@ -306,21 +378,30 @@ export class Game {
     }
     g.restore();
 
-    // 대기열 (오른쪽 위): 그다음 짐 2개
-    if (!this.won) {
-      const q = this.level.items.slice(this.st.next + 1, this.st.next + 3);
-      const qc = Math.max(10, Math.min(18, c * 0.32));
-      let qx = this.W - 12, qy = 10;
-      g.font = `${Math.round(qc * 0.9)}px Jua, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'top';
-      g.fillStyle = 'rgba(59,51,64,.55)';
-      const left = this.level.items.length - this.st.next;
-      g.fillText(`남은 짐 ${left}`, qx, qy);
-      qy += qc * 1.4;
-      for (const it of q) {
-        const cells = parseShape(it.s); const [pw, ph] = dims(cells);
-        drawPiece(g, it.t, cells, qx - pw * qc, qy, qc, false, true);
-        qy += ph * qc + 6;
-      }
+    if (label) { // 짐 위 말풍선
+      g.font = '15px Jua, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const tw = g.measureText(label[0]).width + 22, x = Math.max(tw / 2 + 6, Math.min(this.W - tw / 2 - 6, label[2])), y = label[3] - 8;
+      g.fillStyle = '#fffaf0'; rr(g, x - tw / 2, y - 14, tw, 28, 14); g.fill();
+      g.strokeStyle = label[1]; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = label[1]; g.fillText(label[0], x, y + 1);
+    }
+
+    // 남은 짐 전부 (넣는 순서대로 왼쪽부터) — 미리 계획할 수 있게
+    if (!this.won && !this.demo) {
+      const q = this.level.items.slice(this.st.next + 1);
+      g.font = '14px Jua, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillStyle = 'rgba(62,47,37,.65)';
+      g.fillText(q.length ? '다음' : '마지막 짐이에요', 14, 32);
+      const sh = q.map(it => { const cells = parseShape(it.s); return [it.t, cells, ...dims(cells)]; });
+      const cols = sh.reduce((a, b) => a + b[2], 0), gap = 9;
+      const qc = Math.min(17, (this.W - 66 - gap * sh.length) / Math.max(1, cols));
+      let qx = 50;
+      sh.forEach(([t, cells, pw, ph], i) => {
+        g.globalAlpha = i === 0 ? 1 : 0.8;
+        drawPiece(g, t, cells, qx, 32 - ph * qc / 2, qc, false, true);
+        qx += pw * qc + gap;
+      });
+      g.globalAlpha = 1;
     }
   }
 
@@ -377,7 +458,62 @@ function rr(g, x, y, w, h, r) {
 }
 function tri(g, x, y, d, s) { g.beginPath(); g.moveTo(x + d * s, y); g.lineTo(x - d * s * 0.6, y - s); g.lineTo(x - d * s * 0.6, y + s); g.closePath(); g.fill(); }
 
-export function drawPiece(g, t, cells, x0, y0, c, broken, mini) {
+function drawGhost(g, cells, x0, y0, c, bad, now) {
+  g.save();
+  g.globalAlpha = 0.55 + Math.sin(now / 260) * 0.15;
+  g.fillStyle = bad ? 'rgba(229,72,77,.45)' : 'rgba(255,248,225,.42)';
+  g.strokeStyle = bad ? '#d63b41' : '#fff6dc'; g.lineWidth = Math.max(2, c * 0.05); g.setLineDash([c * 0.14, c * 0.1]);
+  const has = (x, y) => cells.some(p => p[0] === x && p[1] === y);
+  for (const [cx, cy] of cells) g.fillRect(x0 + cx * c, y0 + cy * c, c, c);
+  g.beginPath();
+  for (const [cx, cy] of cells) {
+    const x = x0 + cx * c, y = y0 + cy * c;
+    if (!has(cx, cy - 1)) { g.moveTo(x, y); g.lineTo(x + c, y); }
+    if (!has(cx, cy + 1)) { g.moveTo(x, y + c); g.lineTo(x + c, y + c); }
+    if (!has(cx - 1, cy)) { g.moveTo(x, y); g.lineTo(x, y + c); }
+    if (!has(cx + 1, cy)) { g.moveTo(x + c, y); g.lineTo(x + c, y + c); }
+  }
+  g.stroke(); g.restore();
+}
+
+// 얼굴 자리: 네모난 짐은 한가운데, 꺾인 짐은 가운데에 가장 가까운 칸
+function faceAt(cells) {
+  const [w, h] = dims(cells);
+  const mx = cells.reduce((a, p) => a + p[0] + 0.5, 0) / cells.length, my = cells.reduce((a, p) => a + p[1] + 0.5, 0) / cells.length;
+  if (w * h === cells.length) return [mx, my];
+  const d = p => (p[0] + 0.5 - mx) ** 2 + (p[1] + 0.5 - my) ** 2;
+  const b = cells.reduce((a, p) => d(p) < d(a) ? p : a);
+  return [b[0] + 0.5, b[1] + 0.5];
+}
+function drawFace(g, t, x, y, c, { mood = 'idle', now = 1000, seed = 0 } = {}) {
+  const ink = t === 'heavy' ? '#fff3d6' : t === 'glass' ? '#1f5568' : t === 'soft' ? '#8a2f50' : '#5b3517';
+  g.save(); g.translate(x, y);
+  g.fillStyle = ink; g.strokeStyle = ink; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = Math.max(1.5, c * 0.05);
+  const ex = c * 0.16, line = (...p) => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+  const smile = (w, k) => { g.beginPath(); g.moveTo(-w, c * 0.09); g.quadraticCurveTo(0, c * (0.09 + k), w, c * 0.09); g.stroke(); };
+  const dot = (r) => { for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * ex, -c * 0.03, r * 0.85, r, 0, 0, 7); g.fill(); g.save(); g.fillStyle = t === 'heavy' ? '#4f6aa8' : '#fff'; g.beginPath(); g.arc(s * ex + r * 0.28, -c * 0.03 - r * 0.35, r * 0.32, 0, 7); g.fill(); g.restore(); } };
+  const arcs = (up) => { for (const s of [-1, 1]) { g.beginPath(); g.arc(s * ex, -c * 0.02 + (up ? 0 : -c * 0.04), c * 0.065, up ? Math.PI : 0, up ? 0 : Math.PI); g.stroke(); } };
+  const blush = () => { g.save(); g.fillStyle = t === 'heavy' ? 'rgba(255,170,150,.45)' : 'rgba(240,95,105,.35)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * c * 0.29, c * 0.08, c * 0.065, c * 0.04, 0, 0, 7); g.fill(); } g.restore(); };
+  if (mood === 'broken') { for (const s of [-1, 1]) { const q = c * 0.055; line(s * ex - q, -c * 0.03 - q, s * ex + q, -c * 0.03 + q); line(s * ex + q, -c * 0.03 - q, s * ex - q, -c * 0.03 + q); } smile(c * 0.08, -0.08); }
+  else if (mood === 'scared' || mood === 'shock') {
+    dot(c * 0.085); line(-ex - c * 0.06, -c * 0.15, -ex + c * 0.05, -c * 0.2); line(ex + c * 0.06, -c * 0.15, ex - c * 0.05, -c * 0.2);
+    g.beginPath(); g.ellipse(0, c * 0.15, c * 0.05, c * 0.065, 0, 0, 7); g.fill();
+    if (mood === 'scared') { g.fillStyle = '#4db4e6'; g.beginPath(); g.ellipse(c * 0.32, -c * 0.14, c * 0.04, c * 0.065, 0.3, 0, 7); g.fill(); }
+  }
+  else if (mood === 'grit') { line(-ex - c * 0.05, -c * 0.08, -ex + c * 0.05, -c * 0.02, -ex - c * 0.05, c * 0.04); line(ex + c * 0.05, -c * 0.08, ex - c * 0.05, -c * 0.02, ex + c * 0.05, c * 0.04); line(-c * 0.09, c * 0.14, -c * 0.03, c * 0.11, c * 0.03, c * 0.14, c * 0.09, c * 0.11); }
+  else if (mood === 'slide') { dot(c * 0.07); g.beginPath(); g.ellipse(0, c * 0.13, c * 0.06, c * 0.05, 0, 0, 7); g.fill(); blush(); }
+  else if (mood === 'happy') { arcs(true); g.beginPath(); g.moveTo(-c * 0.09, c * 0.08); g.quadraticCurveTo(0, c * 0.26, c * 0.09, c * 0.08); g.closePath(); g.fill(); blush(); }
+  else if (t === 'soft') { arcs(false); smile(c * 0.06, 0.07); blush(); } // 쿠션은 늘 졸린 듯 폭신
+  else {
+    const blink = (now + seed * 1370) % 3900 < 130;
+    if (blink) { for (const s of [-1, 1]) line(s * ex - c * 0.05, -c * 0.02, s * ex + c * 0.05, -c * 0.02); } else dot(c * (t === 'glass' ? 0.085 : 0.068));
+    if (t === 'heavy') { line(-ex - c * 0.07, -c * 0.15, -ex + c * 0.06, -c * 0.12); line(ex + c * 0.07, -c * 0.15, ex - c * 0.06, -c * 0.12); line(-c * 0.06, c * 0.12, c * 0.06, c * 0.12); }
+    else { smile(c * (t === 'glass' ? 0.04 : 0.07), 0.07); blush(); }
+  }
+  g.restore();
+}
+
+export function drawPiece(g, t, cells, x0, y0, c, broken, mini, face) {
   const col = COL[t] || COL.box;
   const set = new Set(cells.map(([x, y]) => x + ',' + y));
   const has = (x, y) => set.has(x + ',' + y);
@@ -406,37 +542,24 @@ export function drawPiece(g, t, cells, x0, y0, c, broken, mini) {
   // 무늬
   for (const [cx, cy] of cells) {
     const x = x0 + cx * c, y = y0 + cy * c;
-    if (t === 'box') { // 테이프
-      g.fillStyle = 'rgba(255,238,200,.55)';
-      g.fillRect(x + c * 0.42, y + (has(cx, cy - 1) ? 0 : c * 0.13), c * 0.16, c - (has(cx, cy - 1) ? 0 : c * 0.13) - (has(cx, cy + 1) ? 0 : c * 0.13));
-    } else if (t === 'heavy') { // 책 줄무늬
-      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = Math.max(1, c * 0.04);
-      for (let i = 1; i <= 3; i++) { g.beginPath(); g.moveTo(x + c * 0.2, y + c * i / 4); g.lineTo(x + c * 0.8, y + c * i / 4); g.stroke(); }
-      g.fillStyle = 'rgba(255,214,120,.8)'; g.fillRect(x + c * 0.16, y + c * 0.2, c * 0.06, c * 0.6);
+    if (t === 'box') { // 윗면 테이프
+      if (!has(cx, cy - 1)) { g.fillStyle = 'rgba(255,240,205,.75)'; g.fillRect(x + c * 0.4, y + c * 0.13, c * 0.2, c * 0.13); }
+    } else if (t === 'heavy') { // 책등 띠
+      g.fillStyle = 'rgba(255,214,120,.85)';
+      if (!has(cx, cy - 1)) g.fillRect(x + (has(cx - 1, cy) ? 0 : c * 0.13), y + c * 0.18, c - (has(cx - 1, cy) ? 0 : c * 0.13) - (has(cx + 1, cy) ? 0 : c * 0.13), c * 0.06);
+      if (!has(cx, cy + 1)) { g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(x + (has(cx - 1, cy) ? 0 : c * 0.13), y + c * 0.79, c - (has(cx - 1, cy) ? 0 : c * 0.13) - (has(cx + 1, cy) ? 0 : c * 0.13), c * 0.06); }
     } else if (t === 'glass') { // 반짝
-      g.strokeStyle = col.l; g.lineWidth = Math.max(1.5, c * 0.06); g.lineCap = 'round';
-      g.beginPath(); g.moveTo(x + c * 0.28, y + c * 0.62); g.lineTo(x + c * 0.5, y + c * 0.3); g.stroke();
-      g.beginPath(); g.moveTo(x + c * 0.5, y + c * 0.7); g.lineTo(x + c * 0.62, y + c * 0.52); g.stroke();
-    } else if (t === 'soft') { // 단추
-      g.fillStyle = col.d; g.beginPath(); g.arc(x + c / 2, y + c / 2, c * 0.07, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = Math.max(1, c * 0.04);
-      g.beginPath(); g.arc(x + c / 2, y + c / 2, c * 0.24, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
+      if (!has(cx, cy - 1) && !has(cx - 1, cy)) { g.strokeStyle = col.l; g.lineWidth = Math.max(1.5, c * 0.06); g.lineCap = 'round'; g.beginPath(); g.moveTo(x + c * 0.2, y + c * 0.36); g.lineTo(x + c * 0.36, y + c * 0.2); g.stroke(); }
+    } else if (t === 'soft') { // 바느질 선
+      g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = Math.max(1, c * 0.035); g.setLineDash([c * 0.08, c * 0.07]);
+      g.beginPath();
+      if (!has(cx, cy - 1)) { g.moveTo(x + c * 0.2, y + c * 0.2); g.lineTo(x + c * 0.8, y + c * 0.2); }
+      if (!has(cx, cy + 1)) { g.moveTo(x + c * 0.2, y + c * 0.8); g.lineTo(x + c * 0.8, y + c * 0.8); }
+      g.stroke(); g.setLineDash([]);
     }
   }
-  // 성질 표시: 유리는 깨짐 주의(금), 무거움은 추 모양 — 대표 칸 하나에
-  const [ax, ay] = cells[0];
-  const bx = x0 + ax * c, by = y0 + ay * c;
-  if (t === 'heavy') {
-    g.fillStyle = '#ffd86b';
-    g.beginPath(); g.moveTo(bx + c * 0.62, by + c * 0.18); g.lineTo(bx + c * 0.86, by + c * 0.18); g.lineTo(bx + c * 0.92, by + c * 0.42); g.lineTo(bx + c * 0.56, by + c * 0.42); g.closePath(); g.fill();
-    g.beginPath(); g.arc(bx + c * 0.74, by + c * 0.15, c * 0.05, 0, 7); g.fill();
-  }
-  if (t === 'glass') {
-    g.strokeStyle = '#e5484d'; g.lineWidth = Math.max(1.2, c * 0.045); g.lineCap = 'round';
-    // 와인잔
-    const gx = bx + c * 0.76, gy = by + c * 0.22;
-    g.beginPath(); g.moveTo(gx - c * 0.08, gy - c * 0.06); g.quadraticCurveTo(gx, gy + c * 0.12, gx + c * 0.08, gy - c * 0.06); g.moveTo(gx, gy + c * 0.05); g.lineTo(gx, gy + c * 0.15); g.moveTo(gx - c * 0.05, gy + c * 0.15); g.lineTo(gx + c * 0.05, gy + c * 0.15); g.stroke();
-  }
+  const [fx, fy] = faceAt(cells);
+  drawFace(g, t, x0 + fx * c, y0 + fy * c, c, broken ? { mood: 'broken' } : face);
   if (broken) {
     g.strokeStyle = 'rgba(40,40,60,.8)'; g.lineWidth = 2;
     for (const [cx, cy] of cells) {

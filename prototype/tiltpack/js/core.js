@@ -40,7 +40,7 @@ export function initState(level) {
   };
 }
 export function clone(st) {
-  return { lv: st.lv, next: st.next, broken: st.broken, tilts: st.tilts,
+  return { lv: st.lv, next: st.next, broken: st.broken, why: st.why, tilts: st.tilts,
     placed: st.placed.map(p => ({ ...p })) };
 }
 
@@ -144,14 +144,14 @@ function settle(st, gx, gy, steps, phase) {
     if (dist[k] >= BREAK_DIST) {
       const u = [...under(p)];
       const soft = u.some(v => typeof v === 'number' && st.placed[v].t === T.SOFT);
-      if (!soft) broke = k;
+      if (!soft) { broke = k; st.why = { k: 'far', dist: dist[k], side: sideways }; }
     }
   });
   if (broke == null && !sideways) {
     // 무거운 짐이 유리 바로 위에 있으면 깨짐
     st.placed.forEach((p, k) => {
       if (broke != null || p.t !== T.HEAVY) return;
-      for (const v of under(p)) if (typeof v === 'number' && st.placed[v].t === T.GLASS) { broke = v; break; }
+      for (const v of under(p)) if (typeof v === 'number' && st.placed[v].t === T.GLASS) { broke = v; st.why = { k: 'heavy' }; break; }
     });
   }
   if (broke != null) st.broken = broke;
@@ -207,4 +207,23 @@ export function solve(level, limit = 200000, from = null) {
     }
   }
   return null;
+}
+
+// 지금 상태에서 끝까지 담을 수 있나? true / false / undefined(limit 안에 모름)
+export function canWin(from, limit = 6000) {
+  if (from.broken != null) return false;
+  const stack = [clone(from)], seen = new Set([key(from)]);
+  let n = 0;
+  while (stack.length) {
+    const st = stack.pop();
+    if (isWin(st)) return true;
+    if (++n > limit) return undefined;
+    for (const a of actions(st)) {
+      const ns = clone(st);
+      if (!apply(ns, a).ok || ns.broken != null) continue;
+      const k = key(ns);
+      if (!seen.has(k)) { seen.add(k); stack.push(ns); }
+    }
+  }
+  return false;
 }

@@ -92,3 +92,24 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 @keyframes flash { 50% { transform: scale(1.12); box-shadow: 0 0 0 5px rgba(224,120,63,.55), 0 4px 0 #d3b893; } }
 #toast { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); background: rgba(62,47,37,.88); color: #fff; padding: 9px 16px; border-radius: 14px; font-size: 16px; opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; z-index: 5; }
 #toast.on { opacity: 1; }
+
+/* ---------- 짐 설명 ---------- */
+#legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 10px 6px; }
+.chip { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 6px; min-height: 40px; border-radius: 20px; background: rgba(255,248,236,.85); font-size: 15px; color: #6b4a33; }
+.chip canvas { width: 30px; height: 30px; }
+.demos { display: flex; justify-content: center; gap: 8px; margin: 10px 0 12px; }
+.demos figure { margin: 0; flex: 1; min-width: 0; }
+.demos canvas { width: 100%; height: 170px; margin: 0; background: #f6e8d0; border-radius: 14px; }
+.demos.n1 figure { max-width: 230px; }
+.demos figcaption { margin-top: 6px; font-size: 14px; line-height: 1.3; color: #3f7d4e; word-break: keep-all; }
+.demos figcaption.bad { color: #c93a3f; }
+.card p b { color: #6b3f1f; font-weight: normal; }
+/* 누르면 유리가 깨지는 버튼 */
+.big { position: relative; }
+.big.warn::after { content: '깨져요'; position: absolute; top: -9px; right: -6px; padding: 3px 8px; border-radius: 10px; background: #d63b41; color: #fff; font-size: 13px; }
+/* 더는 담을 수 없을 때 */
+.sm { min-height: 44px; border-radius: 14px; }
+.sm.stuck { background: #ffe1c2; color: #a8562a; padding: 8px 12px; animation: nudge 1.4s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: scale(1.06); } }
+#tiltInfo { text-align: center; line-height: 1.35; font-size: 14px; }
+@media (max-height: 640px) { .big { height: 60px; } .chip { min-height: 36px; } }
