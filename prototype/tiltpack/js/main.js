@@ -1,137 +1,185 @@
-import { LEVELS } from './levels.js?v=1222142241';
-import { Game, drawPiece } from './game.js?v=1222142241';
-import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222142241';
-import { Sound } from './audio.js?v=1222142241';
-import { parseShape, dims } from './core.js?v=1222142241';
+import { LEVELS, DAILY } from './levels.js?v=1222144906';
+import { Game, drawPiece } from './game.js?v=1222144906';
+import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222144906';
+import { Sound, Buzz } from './audio.js?v=1222144906';
+import { parseShape, dims, mirror } from './core.js?v=1222144906';
+import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1222144906';
+import { portrait } from './people.js?v=1222144906';
+import { ROOMS, furniture } from './house.js?v=1222144906';
 
-const $ = s => document.querySelector(s);
-const SAVE = 'tiltpack.v2';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const PER = 10; // 한 장의 판 수
+
+// ---------- 저장 ----------
+const SAVE = 'tiltpack.v4';
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
-const save = Object.assign({ stars: {}, seen: {}, open: 0 }, load(SAVE));
+const save = Object.assign({ stars: {}, seen: {}, open: 0, bonus: 0, spent: 0, house: {}, story: {}, daily: { last: null, streak: 0, stars: {} }, set: { music: 1, sfx: 1, vib: 1, lang: null } }, load(SAVE));
 const store = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) { /* 저장 못 해도 계속 */ } };
-if (!load(SAVE)) { // 판이 바뀐 새 버전: 별은 새로, 열어 둔 곳까지는 그대로
-  const old = load('tiltpack.v1');
-  if (old?.stars) save.open = Math.max(0, ...Object.keys(old.stars).map(k => +k + 1));
+if (!load(SAVE)) { // 옛 버전에서 넘어옴: 모은 별은 꾸미기에 쓰게, 진행은 같은 장까지 열어 준다
+  const old = load('tiltpack.v2') || load('tiltpack.v1');
+  if (old?.stars) {
+    save.bonus = Object.values(old.stars).reduce((a, b) => a + b, 0);
+    const far = Math.max(-1, (old.open || 0) - 1, ...Object.keys(old.stars).map(Number));
+    save.open = Math.min(5, Math.floor((far + 1) / 5)) * PER;
+  }
   store();
 }
+const wallet = () => Object.values(save.stars).reduce((a, b) => a + b, 0) + save.bonus - save.spent;
+function applySettings() { Sound.set(save.set.sfx, save.set.music); Buzz.set(save.set.vib); }
+setLang(save.set.lang || detect()); applySettings();
 
-const CH = [
-  { name: '첫 이사', icon: 'box' }, { name: '책 더미', icon: 'heavy' }, { name: '유리 그릇', icon: 'glass' },
-  { name: '쿠션', icon: 'soft' }, { name: '칸막이 상자', icon: 'wall' }, { name: '큰 이사', icon: 'box' },
+// ---------- 장과 짐 설명 ----------
+const CH = [ // 짐 그림, 배경, 배경에 입히는 색
+  ['box', 0], ['heavy', 1], ['glass', 2], ['soft', 3], ['wall', 4], ['balloon', 0, '#e9e0ff'], ['sticky', 1, '#e6f7d8'], ['ball', 3, '#ffe9dc'], ['box', 2, '#ffe7ef'], ['box', 5],
 ];
-
-// 짐 설명: chip = 판 아래 늘 보이는 한 줄, demos = 설명 카드 속 움직이는 그림
-const B = (t, s, x, y) => ({ t, s, x, y });
-const KINDS = {
-  box: { chip: '하는 법', title: '짐은 입구로만!', text: '짐을 <b>톡 누르면</b> 돌아가요.<br>⬇ 로 넣고 ◀ ▶ 로 상자를 기울여요.<br>짐을 모두 담으면 뚜껑이 닫혀요.',
-    demos: [{ w: 3, h: 3, ex: 0, items: [{ t: 'box', s: '00 01' }, { t: 'box', s: '00 01' }], acts: 'DRD', cap: '넣고, 기울이고, 또 넣고!' }] },
-  heavy: { chip: '안 미끄러져요', title: '책 더미는 무거워요', text: '상자를 기울여도 <b>제자리에서 버텨요.</b><br>먼저 자리를 잡아 두는 받침으로 써요.',
-    demos: [{ w: 4, h: 3, ex: 0, placed: [B('heavy', '00', 0, 2), B('box', '00', 1, 2)], items: [], acts: 'RL', cap: '책은 그대로, 상자만 스르륵' }] },
-  glass: { chip: '3칸부터 쨍그랑', title: '유리는 조심조심!', text: '떨어지든 미끄러지든<br>한 번에 <b>2칸까지만</b> 괜찮아요.<br>바닥을 먼저 채운 뒤에 넣어 보세요.',
-    demos: [
-      { w: 2, h: 4, ex: 0, items: [{ t: 'glass', s: '00' }], acts: 'D', bad: 1, cap: '3칸은 깨져요' },
-      { w: 2, h: 4, ex: 0, placed: [B('box', '00 10', 0, 3)], items: [{ t: 'glass', s: '00' }], acts: 'D', cap: '2칸은 괜찮아요' },
-      { w: 2, h: 4, ex: 0, placed: [B('glass', '00', 0, 3)], items: [{ t: 'heavy', s: '00' }], acts: 'D', bad: 1, cap: '책에 깔려도 쨍!' }] },
-  soft: { chip: '유리를 받아 줘요', title: '폭신한 쿠션', text: '유리가 쿠션 <b>바로 위</b>로 떨어지면<br>멀리서 떨어져도 깨지지 않아요.<br>유리보다 쿠션을 먼저 깔아 두세요.',
-    demos: [
-      { w: 2, h: 5, ex: 0, placed: [B('soft', '00', 0, 4)], items: [{ t: 'glass', s: '00' }], acts: 'D', cap: '쿠션 위는 안전' },
-      { w: 2, h: 5, ex: 0, placed: [B('soft', '00', 1, 4)], items: [{ t: 'glass', s: '00' }], acts: 'D', bad: 1, cap: '옆은 소용없어요' }] },
-  wall: { chip: '안 움직여요', title: '칸막이가 있어요', text: '칸막이는 상자에 붙어 있어서<br><b>절대 움직이지 않아요.</b><br>짐이 걸리면 기울여서 넘겨요.',
-    demos: [{ w: 3, h: 3, ex: 1, walls: ['12'], items: [{ t: 'box', s: '00' }], acts: 'DR', cap: '걸린 짐은 기울여서 옆으로' }] },
+const B = (ty, s, x, y) => ({ t: ty, s, x, y });
+const one = ty => ({ t: ty, s: '00' });
+const DEMO = {
+  box: [{ w: 3, h: 3, ex: 0, items: [{ t: 'box', s: '00 01' }, { t: 'box', s: '00 01' }], acts: 'DRD' }],
+  heavy: [{ w: 4, h: 3, ex: 0, placed: [B('heavy', '00', 0, 2), B('box', '00', 1, 2)], items: [], acts: 'RL' }],
+  glass: [{ w: 2, h: 4, ex: 0, items: [one('glass')], acts: 'D', bad: 1 },
+    { w: 2, h: 4, ex: 0, placed: [B('box', '00 10', 0, 3)], items: [one('glass')], acts: 'D' },
+    { w: 2, h: 4, ex: 0, placed: [B('glass', '00', 0, 3)], items: [one('heavy')], acts: 'D', bad: 1 }],
+  soft: [{ w: 2, h: 5, ex: 0, placed: [B('soft', '00', 0, 4)], items: [one('glass')], acts: 'D' },
+    { w: 2, h: 5, ex: 0, placed: [B('soft', '00', 1, 4)], items: [one('glass')], acts: 'D', bad: 1 }],
+  wall: [{ w: 3, h: 3, ex: 1, walls: ['12'], items: [one('box')], acts: 'DR' }],
+  balloon: [{ w: 3, h: 3, ex: 0, items: [one('balloon')], acts: 'DLR' },
+    { w: 3, h: 3, ex: 0, placed: [B('balloon', '00', 1, 0), B('box', '00', 0, 2)], items: [], acts: 'RL' }],
+  sticky: [{ w: 3, h: 3, ex: 0, items: [one('sticky'), one('box')], acts: 'DRDR' }],
+  ball: [{ w: 3, h: 3, ex: 1, placed: [B('box', '00', 1, 2)], items: [one('ball'), one('ball')], acts: 'DD' }],
 };
-const kindsIn = lv => ['heavy', 'glass', 'soft'].filter(t => lv.items.some(it => it.t === t)).concat(lv.walls.length ? ['wall'] : []);
+DEMO.balloon[1] = { w: 3, h: 3, ex: 0, placed: [B('balloon', '00', 0, 1), B('box', '00', 0, 0)], items: [], acts: '' };
+const TYPES = ['heavy', 'glass', 'soft', 'balloon', 'sticky', 'ball'];
+const kindsIn = lv => TYPES.filter(ty => lv.items.some(it => it.t === ty)).concat(lv.walls.length ? ['wall'] : []);
 
-const chOf = i => Math.min(CH.length - 1, Math.floor(i / 5));
-const name = i => `${chOf(i) + 1}-${i % 5 + 1}`;
+const chOf = i => Math.min(CH.length - 1, Math.floor(i / PER));
+const name = i => `${chOf(i) + 1}-${i % PER + 1}`;
 // 못 깬 판이 있어도 두 판 더 앞까지 열려 있다 — 한 판에서 막혀도 계속할 수 있게
 const unlocked = i => {
   if (save.stars[i] || i <= save.open) return true;
-  let miss = 0; for (let k = 0; k < i; k++) if (!save.stars[k] && k >= save.open) miss++;
+  let miss = 0; for (let k = save.open; k < i; k++) if (!save.stars[k]) miss++;
   return miss <= 2;
 };
+const nextOpen = () => { for (let i = 0; i < LEVELS.length; i++) if (!save.stars[i] && unlocked(i) && i >= save.open) return i; for (let i = 0; i < LEVELS.length; i++) if (!save.stars[i]) return i; return 0; };
+const chDone = c => { for (let i = 0; i < PER; i++) if (!save.stars[c * PER + i]) return false; return true; };
 
-let cur = 0;
+// ---------- 오늘의 이사 ----------
+const dayNo = (d = new Date()) => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 1)) / 864e5);
+const dailyLevel = n => { const k = ((n % (DAILY.length * 2)) + DAILY.length * 2) % (DAILY.length * 2); return k < DAILY.length ? DAILY[k] : mirror(DAILY[k - DAILY.length]); };
+const streak = () => save.daily.last != null && dayNo() - save.daily.last <= 1 ? save.daily.streak : 0;
+
+// ---------- 게임 화면 ----------
+let cur = 0, day = null, curLv = LEVELS[0]; // day: 오늘의 이사를 하는 중이면 그날 번호
+const starRow = n => `<div class="stars">${[1, 2, 3].map(k => `<span class="${k <= n ? 'on' : ''}">★</span>`).join('')}</div>`;
 const game = new Game($('#cv'), {
   onChange: refresh,
   onWin: tilts => {
-    const lv = LEVELS[cur];
-    const st = tilts <= lv.par ? 3 : tilts <= lv.par + 2 ? 2 : 1;
-    save.stars[cur] = Math.max(save.stars[cur] || 0, st); store();
-    if ($('#play').classList.contains('off')) { buildGrid(); return; } // 그 사이 목록으로 나갔으면 별만 저장
+    const st = tilts <= curLv.par ? 3 : tilts <= curLv.par + 2 ? 2 : 1;
+    const info = `<p>${t('winInfo', { n: tilts, p: curLv.par })}</p>`;
+    if (day != null) { winDaily(st, info); return; }
+    const c = chOf(cur);
+    save.stars[cur] = Math.max(save.stars[cur] || 0, st);
+    const thanks = chDone(c) && !save.story['b' + c];
+    store();
+    if ($('#play').classList.contains('off')) { home(); return; } // 그 사이 목록으로 나갔으면 별만 저장
     const last = cur >= LEVELS.length - 1;
-    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>다 담았어요!</h2><div class="stars">${[1, 2, 3].map(k => `<span class="${k <= st ? 'on' : ''}">★</span>`).join('')}</div>
-      <p>기울이기 ${tilts}번 · 최소 ${lv.par}번</p>
-      <div class="btns"><button class="btn" data-a="retry">다시</button><button class="btn main" data-a="${last ? 'menu' : 'next'}">${last ? '목록' : '다음'}</button></div>`);
+    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${t('win')}</h2>${starRow(st)}${info}
+      <div class="btns"><button class="btn" data-a="retry">${t('again')}</button><button class="btn main" data-a="${thanks ? 'thanks' : last ? 'menu' : 'next'}">${last && !thanks ? t('list') : t('nextBtn')}</button></div>`);
     drawHam($('#layer .ham'), 'carry');
   },
   onBreak: () => {
     const y = game.st.why || {};
-    const why = y.k === 'heavy' ? '무거운 책에 깔렸어요.<br>책은 유리 바로 위에 두면 안 돼요.'
-      : `한 번에 ${y.dist}칸이나 ${y.side ? '미끄러졌어요' : '떨어졌어요'}.<br>유리는 2칸까지만 괜찮아요.`;
-    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>쨍그랑!</h2><p>${why}</p>
-      <div class="btns"><button class="btn" data-a="retry">다시</button><button class="btn main" data-a="undo">되돌리기</button></div>`);
+    const why = y.k === 'heavy' ? t('whyHeavy') : t(y.side ? 'whySlide' : 'whyFall', { n: y.dist });
+    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${t('crash')}</h2><p>${why}</p>
+      <div class="btns"><button class="btn" data-a="retry">${t('again')}</button><button class="btn main" data-a="undo">${t('undo')}</button></div>`);
     drawHam($('#layer .ham'), 'surprised');
   },
   onStuck: refresh,
 });
+function winDaily(st, info) {
+  const D = save.daily, first = D.last !== day;
+  if (first) { D.streak = D.last === day - 1 ? D.streak + 1 : 1; D.last = day; D.stars = {}; }
+  const old = D.stars[day] || 0; // 처음 깨거나 더 잘하면 그만큼 별을 준다
+  if (st > old) { save.bonus += st - old; D.stars[day] = st; }
+  store();
+  if ($('#play').classList.contains('off')) { home(); return; }
+  modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${t('dailyWin')}</h2>${starRow(st)}${info}
+    <p class="streak">🔥 ${t('streak', { n: D.streak })}<br><small>${t('tomorrow')}</small></p>
+    <div class="btns"><button class="btn" data-a="retry">${t('again')}</button><button class="btn main" data-a="menu">${t('ok')}</button></div>`);
+  drawHam($('#layer .ham'), 'cheer');
+}
 
 function refresh() {
-  const lv = LEVELS[cur]; if (!lv || !game.st) return;
-  $('#tiltInfo').innerHTML = `기울인 횟수 <b>${game.st.tilts}</b><br>★★★ ${lv.par}번까지`;
-  const busyOrDone = game.won || game.st.broken != null;
-  $('#bDrop').disabled = busyOrDone || game.st.next >= lv.items.length;
-  $('#bL').disabled = $('#bR').disabled = busyOrDone;
+  const lv = curLv; if (!game.st) return;
+  $('#tiltInfo').innerHTML = `${t('tilts')} <b>${game.st.tilts}</b><br>★★★ ${t('par', { n: lv.par })}`;
+  const over = game.won || game.st.broken != null;
+  $('#bDrop').disabled = over || game.st.next >= lv.items.length;
+  $('#bL').disabled = $('#bR').disabled = over;
   $('#bDrop').classList.toggle('warn', !!game.pv.dropWhy);
   $('#bL').classList.toggle('warn', !!game.pv.L);
   $('#bR').classList.toggle('warn', !!game.pv.R);
   $('#bUndo').classList.toggle('stuck', game.stuck);
-  $('#bUndo').textContent = game.stuck ? '↶ 막혔어요!' : '↶ 되돌리기';
+  $('#bUndo').textContent = '↶ ' + t(game.stuck ? 'stuck' : 'undo');
 }
 
-function start(i) {
-  cur = i;
-  const lv = LEVELS[i]; lv.teach = i < 2;
-  $('#title').classList.add('off'); $('#play').classList.remove('off');
-  $('#lvTitle b').textContent = name(i);
-  $('#lvTitle span').textContent = CH[chOf(i)].name;
+function start(i) { cur = i; day = null; open(LEVELS[i], name(i), t('ch' + chOf(i))); }
+function startDaily() { day = dayNo(); open(dailyLevel(day), t('daily'), ''); }
+function open(lv, a, b) {
+  curLv = lv; lv.teach = day == null && cur < 3;
+  show('play');
+  $('#lvTitle b').textContent = a; $('#lvTitle span').textContent = b;
   const kinds = legend(lv);
-  game.resize();
-  game.load(lv);
-  fitBg();
-  const fresh = (i === 0 ? ['box'] : []).concat(kinds).filter(k => !save.seen[k]);
-  if (fresh.length) showKind(fresh[0], fresh.slice(1));
+  game.resize(); game.load(lv); fitBg();
+  // 처음 만나는 의뢰인 → 처음 보는 짐 설명
+  const fresh = (day == null && cur === 0 ? ['box'] : []).concat(kinds).filter(k => !save.seen[k]);
+  const c = chOf(cur);
+  if (day == null && !save.story['a' + c]) story('a', c, fresh);
+  else if (fresh.length) showKind(fresh[0], fresh.slice(1));
 }
 // 이 판에 나오는 특수한 짐: 아래에 늘 보이고, 누르면 설명이 다시 열린다
 function legend(lv) {
   const kinds = kindsIn(lv), leg = $('#legend'); leg.innerHTML = '';
+  leg.classList.remove('many');
   for (const k of kinds.length ? kinds : ['box']) {
-    const b = document.createElement('button'); b.className = 'chip';
-    b.innerHTML = `<canvas width="60" height="60"></canvas>${KINDS[k].chip}`;
+    const b = document.createElement('button'); b.className = 'chip'; b.setAttribute('aria-label', t(k + '_t'));
+    b.innerHTML = `<canvas width="60" height="60"></canvas><span>${t(k + '_c')}</span>`;
     b.onclick = () => { Sound.play('click'); showKind(k); };
     leg.appendChild(b);
-    drawIcon(b.querySelector('canvas'), k, '00', 56);
+    drawIcon(b.querySelector('canvas'), k, 56);
   }
+  if (leg.offsetHeight > 60) leg.classList.add('many'); // 두 줄이 되면 그림만
   return kinds;
 }
 
-// 짐 설명 카드
+// ---------- 의뢰인 이야기 ----------
+let more = [];
+function story(ab, c, rest = []) {
+  save.story[ab + c] = 1;
+  if (ab === 'b') save.bonus += 5;
+  store(); more = rest;
+  modal(`<div class="who">${portrait(c)}</div><h2>${ab === 'a' ? `${c + 1}. ${t('ch' + c)}` : t('moveDone')}</h2><p class="say">${t(ab + c)}</p>
+    ${ab === 'b' ? `<p class="gift">★ ${t('gift', { n: 5 })}</p>` : ''}
+    <div class="btns"><button class="btn main" data-a="${ab === 'b' ? (c < CH.length - 1 ? 'next' : 'menu') : rest.length ? 'more' : 'close'}">${t(ab === 'b' ? 'nextBtn' : 'ok')}</button></div>`);
+  if (ab === 'b') { Sound.play('buy'); game.party(); }
+}
+
+// ---------- 짐 설명 카드 ----------
 let demos = [];
 function closeDemos() { demos.forEach(d => { d.g.destroy(); d.stop = true; }); demos = []; }
 function showKind(k, rest = []) {
-  const K = KINDS[k]; save.seen[k] = 1; store();
-  modal(`<h2>${K.title}</h2><div class="demos n${K.demos.length}">${K.demos.map(d => `<figure><canvas></canvas><figcaption class="${d.bad ? 'bad' : 'ok'}">${d.bad ? '✕' : '○'} ${d.cap}</figcaption></figure>`).join('')}</div>
-    <p>${K.text}</p><div class="btns"><button class="btn main" data-a="${rest.length ? 'more' : 'close'}">${rest.length ? '다음' : '알겠어요'}</button></div>`);
-  moreKinds = rest;
-  $('#layer').querySelectorAll('.demos canvas').forEach((cv, i) => runDemo(cv, K.demos[i]));
+  save.seen[k] = 1; store(); more = rest;
+  const D = DEMO[k];
+  modal(`<h2>${t(k + '_t')}</h2><div class="demos n${D.length}">${D.map((d, i) => `<figure><canvas></canvas><figcaption class="${d.bad ? 'bad' : 'ok'}">${d.bad ? '✕' : '○'} ${t(`${k}_d${i + 1}`)}</figcaption></figure>`).join('')}</div>
+    <p>${t(k + '_x')}</p><div class="btns"><button class="btn main" data-a="${rest.length ? 'more' : 'close'}">${t(rest.length ? 'nextBtn' : 'ok')}</button></div>`);
+  $$('#layer .demos canvas').forEach((cv, i) => runDemo(cv, D[i]));
 }
-let moreKinds = [];
-const wait = ms => new Promise(r => setTimeout(r, ms));
 async function runDemo(cv, d) {
   const g = new Game(cv, {}, true), me = { g, stop: false }; demos.push(me);
   g.speed = 0.6;
   while (!me.stop) {
     g.load({ ew: 1, walls: [], ...d, items: [...d.items, { t: 'box', s: '00', hide: 1 }] });
-    g.st.placed = (d.placed || []).map((p, i) => ({ i, t: p.t, cells: parseShape(p.s), x: p.x, y: p.y }));
+    g.st.placed = (d.placed || []).map((p, i) => ({ i, t: p.t, cells: parseShape(p.s), sk: p.s, x: p.x, y: p.y }));
     g.changed();
     await wait(800);
     for (const a of d.acts) {
@@ -144,117 +192,194 @@ async function runDemo(cv, d) {
   }
 }
 
-function menu() {
-  $('#play').classList.add('off'); $('#title').classList.remove('off');
-  buildGrid(); fitBg();
-}
-
-function buildGrid() {
-  const g = $('#grid'); g.innerHTML = '';
-  let firstOpen = -1;
-  for (let i = 0; i < LEVELS.length; i++) if (unlocked(i) && !save.stars[i]) { firstOpen = i; break; }
-  for (let c = 0; c * 5 < LEVELS.length; c++) {
-    const h = document.createElement('div'); h.className = 'ch';
-    h.innerHTML = `<canvas width="56" height="56"></canvas>${c + 1}장 · ${CH[c].name}`;
-    g.appendChild(h);
-    drawIcon(h.querySelector('canvas'), CH[c].icon, '00', 50);
-    const row = document.createElement('div'); row.className = 'row';
-    for (let i = c * 5; i < Math.min(LEVELS.length, c * 5 + 5); i++) {
-      const b = document.createElement('button');
-      const s = save.stars[i] || 0;
-      b.className = 'lv' + (unlocked(i) ? '' : ' lock') + (i === firstOpen ? ' cur' : '');
-      b.innerHTML = `${i % 5 + 1}<small>${'★'.repeat(s)}</small>`;
-      b.onclick = () => { Sound.unlock(); Sound.play('click'); start(i); };
-      row.appendChild(b);
-    }
-    g.appendChild(row);
-  }
-}
-
-function drawIcon(cv, t, s, cell) {
-  const g = cv.getContext('2d');
-  g.clearRect(0, 0, cv.width, cv.height);
-  s = s || '00';
-  if (t === 'wall') {
-    const n = Math.min(cv.width, cv.height) * 0.86;
-    if (sprite(g, 'wall', (cv.width - n) / 2, (cv.height - n) / 2, n, n)) return;
-    g.fillStyle = '#6b4424';
-    const c = Math.min(cv.width, cv.height) * 0.7;
-    g.beginPath(); g.roundRect((cv.width - c) / 2, (cv.height - c) / 2, c, c, c * 0.15); g.fill();
-    return;
-  }
-  const cells = parseShape(s);
-  const [pw, ph] = dims(cells);
-  const c = Math.min(cell, cv.width / (pw + 0.2), cv.height / (ph + 0.2));
-  drawPiece(g, t, cells, (cv.width - pw * c) / 2, (cv.height - ph * c) / 2, c, false);
-}
-
-// 배경: 그림 속 바닥선이 상자 바로 뒤에 오게 맞춘다
+// ---------- 화면 전환과 배경 ----------
+function show(id) { for (const s of ['title', 'play', 'room']) $('#' + s).classList.toggle('off', s !== id); }
+// 그림 속 바닥선이 상자(가구) 바로 뒤에 오게 맞춘다
 const BG = { w: 1024, h: 1792, line: 0.67, x: [0, 0, 0, .5, .5, .3] };
-function setBg(ch, floorY) {
-  const el = $('#bg'), W = innerWidth, H = innerHeight, y = floorY ?? H * 0.67;
+function setBg(n, floorY, tint) {
+  const e = $('#bg'), W = innerWidth, H = innerHeight, y = floorY ?? H * 0.67;
   const s = Math.max(W / BG.w, y / (BG.h * BG.line), (H - y) / (BG.h * (1 - BG.line)));
-  el.style.backgroundImage = `url("${bgUrl(ch)}")`;
-  el.style.backgroundSize = `${BG.w * s}px ${BG.h * s}px`;
-  el.style.backgroundPosition = `${(W - BG.w * s) * BG.x[ch]}px ${y - BG.h * s * BG.line}px`;
+  e.style.backgroundImage = `url("${bgUrl(n)}")`;
+  e.style.backgroundColor = tint || '#fff'; e.style.backgroundBlendMode = 'multiply';
+  e.style.backgroundSize = `${BG.w * s}px ${BG.h * s}px`;
+  e.style.backgroundPosition = `${(W - BG.w * s) * BG.x[n]}px ${y - BG.h * s * BG.line}px`;
 }
 function fitBg() {
-  if ($('#play').classList.contains('off')) { setBg(0); return; }
-  const L = game.layout(), lv = LEVELS[cur];
-  setBg(chOf(cur), $('#cv').getBoundingClientRect().top + L.cy + lv.h * L.c / 2 - 14);
+  if (!$('#play').classList.contains('off')) {
+    const L = game.layout(), [, n, tint] = CH[day != null ? day % CH.length : chOf(cur)];
+    setBg(n, $('#cv').getBoundingClientRect().top + L.cy + curLv.h * L.c / 2 - 14, tint);
+  } else if (!$('#room').classList.contains('off')) layRoom();
+  else setBg(0);
 }
 addEventListener('resize', () => setTimeout(fitBg, 0));
 function drawHam(cv, pose) {
-  const g = cv.getContext('2d'); hamster(g, pose, cv.width / 2, cv.height - 6, cv.height * 0.7);
+  const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+  hamster(g, pose, cv.width / 2, cv.height - 6, cv.height * 0.7);
 }
 
+// ---------- 첫 화면 ----------
+let openCh = null;
+function home() { show('title'); buildHome(); fitBg(); }
+function buildHome() {
+  const n = nextOpen(), done = save.daily.last === dayNo();
+  $('#title h1').textContent = t('title'); $('#title .tag').textContent = t('tag');
+  $('#bGo').innerHTML = `▶ ${t('cont')} <small>${name(n)}</small>`; $('#bGo').onclick = () => { tap(); start(n); };
+  $('#bDaily').innerHTML = `<i>📦</i><b>${t('daily')}</b><small>${done ? '✓ ' + t('doneToday') : streak() ? '🔥 ' + t('streak', { n: streak() }) : '★ +3'}</small>`;
+  $('#bDaily').classList.toggle('new', !done);
+  $('#bRoom').innerHTML = `<i>🏠</i><b>${t('house')}</b><small>★ ${wallet()}</small>`;
+  $('#bRoom').classList.toggle('new', canBuy());
+  if (openCh == null) openCh = chOf(n);
+  const g = $('#grid'); g.innerHTML = '';
+  CH.forEach(([icon], c) => {
+    const got = Array.from({ length: PER }, (_, i) => save.stars[c * PER + i] || 0).reduce((a, b) => a + b, 0), lock = !unlocked(c * PER);
+    const h = document.createElement('button'); h.className = 'ch' + (lock ? ' lock' : '') + (openCh === c ? ' open' : '');
+    h.innerHTML = `${portrait(c)}<span><b>${c + 1}. ${t('ch' + c)}</b><small>${lock ? '🔒' : `★ ${got}/${PER * 3}`}</small></span><canvas width="56" height="56"></canvas>`;
+    h.onclick = () => { tap(); openCh = openCh === c ? -1 : c; const y = $('#title').scrollTop; buildHome(); $('#title').scrollTop = y; };
+    g.appendChild(h); drawIcon(h.querySelector('canvas'), icon, 50);
+    if (openCh !== c) return;
+    const row = document.createElement('div'); row.className = 'row';
+    for (let i = c * PER; i < c * PER + PER; i++) {
+      const b = document.createElement('button'), s = save.stars[i] || 0;
+      b.className = 'lv' + (unlocked(i) ? '' : ' lock') + (i === n ? ' cur' : '');
+      b.innerHTML = `${i % PER + 1}<small>${'★'.repeat(s)}</small>`;
+      b.onclick = () => { tap(); start(i); };
+      row.appendChild(b);
+    }
+    g.appendChild(row);
+  });
+}
+const tap = () => { Sound.unlock(); Sound.play('click'); };
+function drawIcon(cv, ty, cell) {
+  const g = cv.getContext('2d'), W = cv.width; g.clearRect(0, 0, W, cv.height);
+  if (ty === 'wall') {
+    const n = W * 0.86;
+    if (!sprite(g, 'wall', (W - n) / 2, (W - n) / 2, n, n)) { g.fillStyle = '#5a3216'; g.beginPath(); g.roundRect(W * .14, W * .14, W * .72, W * .72, W * .1); g.fill(); }
+    return;
+  }
+  const c = ty === 'balloon' ? cell * 0.86 : cell; // 풍선은 매듭 자리를 남긴다
+  drawPiece(g, ty, [[0, 0]], (W - c) / 2, (W - cell) / 2, c, false);
+}
+
+// ---------- 우리 집 ----------
+let room = 0;
+const canBuy = () => { const w = wallet(); return ROOMS.some((R, r) => R.items.some((f, i) => !save.house[r + '-' + i] && f.cost <= w)); };
+function openRoom() { show('room'); buildRoom(); }
+function buildRoom() {
+  $('#wallet').textContent = '★ ' + wallet();
+  $('#roomTip').textContent = t('houseTip');
+  $('#tabs').innerHTML = ROOMS.map((R, r) => `<button class="${r === room ? 'on' : ''}" data-r="${r}">${t('r' + r)}<small>${R.items.filter((_, i) => save.house[r + '-' + i]).length}/${R.items.length}</small></button>`).join('');
+  $$('#tabs button').forEach(b => { b.onclick = () => { tap(); room = +b.dataset.r; buildRoom(); }; });
+  const box = $('#floor'); box.innerHTML = '';
+  ROOMS[room].items.forEach((f, i) => {
+    const id = room + '-' + i, own = save.house[id];
+    const b = document.createElement('button'); b.className = 'fur' + (own ? '' : ' ghost'); b.dataset.i = i;
+    b.innerHTML = furniture(room, i) + (own ? '' : `<em class="${f.cost <= wallet() ? 'can' : ''}">★${f.cost}</em>`);
+    b.onclick = () => {
+      if (own) { b.classList.remove('wig'); void b.offsetWidth; b.classList.add('wig'); Sound.unlock(); Sound.play('rot'); return; }
+      if (f.cost > wallet()) { Sound.unlock(); Sound.play('bad'); toast(t('need', { n: f.cost - wallet() })); return; }
+      save.house[id] = 1; save.spent += f.cost; store();
+      Sound.unlock(); Sound.play('buy'); Buzz.go(20); buildRoom();
+      $(`#floor [data-i="${i}"]`).classList.add('pop'); hamMood = 'cheer'; hamUntil = performance.now() + 1500;
+    };
+    box.appendChild(b);
+  });
+  layRoom();
+}
+function layRoom() {
+  const H = innerHeight, W = innerWidth, y = H * 0.56, rw = Math.min(W, 520, H * 0.72);
+  setBg(0, y, ROOMS[room].tint);
+  $$('#floor .fur').forEach(b => {
+    const f = ROOMS[room].items[+b.dataset.i], w = f.w * rw / 100, h = w * f.vb[1] / f.vb[0], u = rw / 100;
+    b.style.cssText = `width:${w}px;height:${h}px;left:${W / 2 + (f.x - 50) * u - w / 2}px;top:${y + f.y * u * 1.25 - h}px;z-index:${f.vb[1] <= 50 && f.y > 0 ? 1 : f.y < 0 ? 0 : 10 + f.y}`;
+  });
+  const cv = $('#roomHam'), s = rw * 0.3;
+  cv.style.width = cv.style.height = s + 'px'; cv.style.top = y + 34 * u100(rw) * 1.25 - s + 'px';
+  hamW = rw;
+}
+const u100 = rw => rw / 100;
+let hamW = 360, hamMood = 'idle', hamUntil = 0, hamX = 50, hamTo = 50, hamNext = 0;
+setInterval(() => { // 방 안을 돌아다니는 햄스터
+  if ($('#room').classList.contains('off')) return;
+  const now = performance.now(), cv = $('#roomHam');
+  if (now > hamNext) { hamTo = 25 + Math.random() * 50; hamNext = now + 3500 + Math.random() * 3500; }
+  const d = hamTo - hamX, go = Math.abs(d) > 1 && now > hamUntil;
+  if (go) hamX += Math.sign(d) * 0.9;
+  const s = parseFloat(cv.style.width) || 100;
+  const hop = go ? Math.abs(Math.sin(now / 90)) * 4 : now < hamUntil ? Math.abs(Math.sin(now / 130)) * 12 : 0;
+  cv.style.transform = `translate(${innerWidth / 2 + (hamX - 50) * hamW / 100 - s / 2}px, ${-hop}px) scaleX(${go && d > 0 ? -1 : 1})`;
+  const pose = now < hamUntil ? hamMood : now % 4000 < 150 ? 'idle_blink' : 'idle';
+  if (cv.dataset.p !== pose) { const g = cv.getContext('2d'); g.clearRect(0, 0, 300, 300); if (hamster(g, pose, 150, 292, 200)) cv.dataset.p = pose; }
+}, 50);
+$('#roomHam').onclick = () => { Sound.unlock(); Sound.play('rot'); hamMood = Math.random() < 0.5 ? 'cheer' : 'carry'; hamUntil = performance.now() + 1300; };
+
+// ---------- 설정 ----------
+function settings() {
+  const row = k => `<button class="set" data-k="${k}"><span>${t(k)}</span><i class="${save.set[k] ? 'on' : ''}"></i></button>`;
+  modal(`<h2>${t('settings')}</h2>${row('music')}${row('sfx')}${row('vib')}
+    <label class="set"><span>${t('lang')}</span><select>${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === lang() ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <div class="btns"><button class="btn main" data-a="close">${t('ok')}</button></div>`);
+  $$('#layer .set[data-k]').forEach(b => { b.onclick = () => {
+    const k = b.dataset.k; save.set[k] = save.set[k] ? 0 : 1; store(); applySettings(); Sound.unlock();
+    b.querySelector('i').classList.toggle('on', !!save.set[k]); Sound.play('click'); if (k === 'vib') Buzz.go(30);
+  }; });
+  $('#layer select').onchange = e => { save.set.lang = e.target.value; store(); setLang(save.set.lang); texts(); buildHome(); settings(); };
+}
+function texts() { // 고정 글자
+  document.body.style.setProperty('--warn', JSON.stringify(t('warn')));
+  $('#bReset').textContent = '↻ ' + t('reset');
+}
+
+// ---------- 창 ----------
 function modal(html) {
-  const l = $('#layer');
   closeDemos();
-  l.innerHTML = `<div class="card">${html}</div>`;
-  l.classList.remove('off');
+  const l = $('#layer'); l.innerHTML = `<div class="card">${html}</div>`; l.classList.remove('off');
 }
 $('#layer').addEventListener('click', e => {
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
   Sound.play('click');
   $('#layer').classList.add('off'); closeDemos();
-  if (a === 'more') showKind(moreKinds[0], moreKinds.slice(1));
-  else if (a === 'next') start(cur + 1);
+  if (a === 'more') showKind(more[0], more.slice(1));
+  else if (a === 'next') { openCh = null; start(Math.min(LEVELS.length - 1, cur + 1)); }
+  else if (a === 'thanks') story('b', chOf(cur));
   else if (a === 'retry') game.restart();
   else if (a === 'undo') game.undo();
-  else if (a === 'menu') menu();
+  else if (a === 'menu') { openCh = null; home(); }
 });
+let toastT = 0;
+function toast(msg) {
+  const e = $('#toast'); e.textContent = msg; e.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2200);
+}
 
-$('#bBack').onclick = () => { Sound.play('click'); menu(); };
+$('#bBack').onclick = () => { tap(); openCh = null; home(); };
+$('#bRoomBack').onclick = () => { tap(); home(); };
+$('#bDaily').onclick = () => { tap(); startDaily(); };
+$('#bRoom').onclick = () => { tap(); openRoom(); };
+$('#bSet').onclick = () => { tap(); settings(); };
 $('#bL').onclick = () => { Sound.unlock(); game.doTilt(-1); };
 $('#bR').onclick = () => { Sound.unlock(); game.doTilt(1); };
 $('#bDrop').onclick = () => { Sound.unlock(); game.doDrop(); };
 $('#bUndo').onclick = () => game.undo();
+$('#bReset').onclick = () => game.restart();
 $('#bHint').onclick = () => {
-  Sound.unlock(); Sound.play('click');
+  tap();
   const a = game.hint();
   if (a === undefined) return;
   if (a == null) { // 이미 막힌 상태 → 풀 수 있던 곳까지 되돌려 준다
     const n = game.rewind();
-    if (n) toast(`막히기 전으로 ${n}수 되돌렸어요`);
+    if (n) toast(t('rewound', { n }));
     return;
   }
-  const el = $({ D: '#bDrop', L: '#bL', R: '#bR' }[a.k]);
-  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  const e = $({ D: '#bDrop', L: '#bL', R: '#bR' }[a.k]);
+  e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash');
 };
-let toastT = 0;
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200);
-}
-$('#bReset').onclick = () => game.restart();
-addEventListener('pointerdown', () => Sound.unlock(), { once: true });
+addEventListener('pointerdown', () => Sound.unlock());
 
-buildGrid(); fitBg();
+texts(); home();
 artReady.then(ok => { // 그림이 오면 이미 그려 둔 작은 아이콘도 다시
   if (!ok) return;
-  if ($('#play').classList.contains('off')) buildGrid(); else legend(LEVELS[cur]);
+  if (!$('#play').classList.contains('off')) legend(curLv); else if (!$('#title').classList.contains('off')) buildHome();
 });
 
 // 테스트용
-window.__tp = { start, solve: () => game.autoSolve(), game, LEVELS, save };
+window.__tp = { start, startDaily, dailyLevel, dayNo, solve: () => game.autoSolve(), game, LEVELS, DAILY, save, store, home, openRoom, showKind, story, settings, Sound, wallet, get lv() { return curLv; } };

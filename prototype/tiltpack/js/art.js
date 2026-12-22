@@ -1,6 +1,6 @@
 // 그림 불러오기와 짐·햄스터 그리기. 그림이 아직 없거나 못 불러오면 false 를 돌려주고, game.js 가 코드 그림으로 대신한다.
-import { MAP } from './art-map.js?v=1222142241';
-export const ART_V = '1222142241';
+import { MAP } from './art-map.js?v=1222144906';
+export const ART_V = '1222144906';
 const url = f => new URL(`../art/${f}?v=${ART_V}`, import.meta.url).href;
 export const bgUrl = ch => url(`bg_${ch + 1}.webp`);
 
@@ -26,6 +26,7 @@ const ALT = {
   glass: { grit: 'idle', shock: 'scared' },
   soft: { grit: 'slide', scared: 'shock', broken: 'shock', blink: 'idle' },
 };
+const LOOK = { balloon: 'box', ball: 'box', sticky: 'soft' };
 const turnCache = new Map();
 // 칸 모양 → [그림, 시계 방향 회전 수]
 function shapeOf(cells) {
@@ -44,7 +45,7 @@ function shapeOf(cells) {
 }
 export function body(g, t, cells, x0, y0, c) {
   if (!ready) return false;
-  const s = shapeOf(cells); if (!s) return false;
+  const s = shapeOf(cells); if (!s || !MAP[`${t}_${s[0]}`]) return false;
   const [n, k, w, h] = s, in_ = c * 0.025;
   const pw = (k % 2 ? h : w) * c - in_ * 2, ph = (k % 2 ? w : h) * c - in_ * 2;
   g.save(); g.translate(x0 + w * c / 2, y0 + h * c / 2); g.rotate(k * Math.PI / 2);
@@ -53,7 +54,8 @@ export function body(g, t, cells, x0, y0, c) {
 }
 export function face(g, t, x, y, c, { mood = 'idle', now = 1000, seed = 0 } = {}) {
   if (mood === 'idle' && (now + seed * 1370) % 3900 < 130) mood = 'blink';
-  return sprite(g, `${t}:${ALT[t]?.[mood] || mood}`, x - c / 2, y - c / 2, c, c);
+  const f = LOOK[t] || t; // 새 짐은 전용 얼굴 그림이 올 때까지 비슷한 얼굴을 빌려 쓴다
+  return sprite(g, `${f}:${ALT[f]?.[mood] || mood}`, x - c / 2, y - c / 2, c, c);
 }
 // (x, y) = 발 가운데, w = 몸 너비. 그림은 왼쪽을 본다
 export const HAM_BOX = { l: 0.17, r: 0.805, top: 0.06, foot: 0.934 };

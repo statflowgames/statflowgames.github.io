@@ -5,25 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#f4e7d3" />
   <meta name="description" content="짐은 입구로만 들어가요. 상자를 기울여서 빈틈없이 담는 퍼즐" />
-  <title>기울여 담기 (시제품)</title>
+  <title>기울여 담기</title>
   <link rel="icon" href="art/icon-180.png" type="image/png" />
   <link rel="apple-touch-icon" href="art/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1222142241" />
+  <link rel="stylesheet" href="style.css?v=1222144906" />
 </head>
 <body>
   <div id="app">
     <div id="bg"></div>
     <section id="title">
+      <button id="bSet" class="ib" aria-label="settings">⚙</button>
       <div class="logo">
-        <img src="art/title.webp?v=1222142241" width="300" height="169" alt="" />
+        <img src="art/title.webp?v=1222144906" width="300" height="169" alt="" />
         <h1>기울여 담기</h1>
-        <p>짐은 입구로만 들어가요.<br />상자를 기울여 빈틈없이 담아 보세요.</p>
+        <p class="tag"></p>
       </div>
+      <button id="bGo" class="btn main"></button>
+      <div id="duo"><button id="bDaily" class="tile"></button><button id="bRoom" class="tile"></button></div>
       <div id="grid"></div>
-      <div class="ver">시제품 v0.3 · 30 스테이지</div>
+      <div class="ver">v0.4</div>
+    </section>
+
+    <section id="room" class="off">
+      <header id="roomHud"><button id="bRoomBack" class="ib" aria-label="back">☰</button><div id="roomTip"></div><div id="wallet"></div></header>
+      <div id="floor"></div>
+      <canvas id="roomHam" width="300" height="300"></canvas>
+      <nav id="tabs"></nav>
     </section>
 
     <section id="play" class="off">
@@ -49,6 +58,6 @@
     <div id="toast"></div>
     <div id="layer" class="off"></div>
   </div>
-  <script type="module" src="js/main.js?v=1222142241"></script>
+  <script type="module" src="js/main.js?v=1222144906"></script>
 </body>
 </html>

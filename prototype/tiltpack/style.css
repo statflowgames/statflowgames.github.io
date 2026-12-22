@@ -32,8 +32,6 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 .logo h1 { margin: 2px 0 4px; font-size: 40px; font-weight: normal; letter-spacing: 1px; color: #6b3f1f; text-shadow: 0 3px 0 rgba(255,255,255,.7); }
 .logo p { margin: 0 0 16px; color: var(--soft); font-size: 16px; line-height: 1.45; }
 #grid { width: min(440px, 100%); }
-.ch { margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; font-size: 17px; color: #7a5333; }
-.ch canvas { width: 28px; height: 28px; }
 .row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .lv {
   aspect-ratio: 1; border-radius: 14px; font-size: 22px;
@@ -106,7 +104,7 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 .card p b { color: #6b3f1f; font-weight: normal; }
 /* 누르면 유리가 깨지는 버튼 */
 .big { position: relative; }
-.big.warn::after { content: '깨져요'; position: absolute; top: -9px; right: -6px; padding: 3px 8px; border-radius: 10px; background: #d63b41; color: #fff; font-size: 13px; }
+.big.warn::after { content: var(--warn, '!'); position: absolute; top: -9px; right: -6px; padding: 3px 8px; border-radius: 10px; background: #d63b41; color: #fff; font-size: 13px; }
 /* 더는 담을 수 없을 때 */
 .sm { min-height: 44px; border-radius: 14px; }
 .sm.stuck { background: #ffe1c2; color: #a8562a; padding: 8px 12px; animation: nudge 1.4s ease-in-out infinite; }
@@ -121,3 +119,64 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 .card canvas.ham { width: 130px; height: 130px; margin: -8px auto -4px; }
 #tiltInfo, .sm { color: #7a5a3e; }
 .demos canvas { background: #fdeccb; }
+
+/* ---------- v0.4: 첫 화면 ---------- */
+#title { padding-top: 10px; }
+#bSet { position: absolute; right: 12px; top: 10px; z-index: 2; color: #7a5333; }
+.logo h1 { font-size: 36px; }
+.logo p { margin-bottom: 10px; }
+#bGo { flex: none; width: min(440px, 100%); font-size: 23px; padding: 15px; border-radius: 18px; }
+#bGo small { font-size: 16px; opacity: .85; margin-left: 6px; }
+#duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(440px, 100%); margin: 12px 0 14px; }
+.tile { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; text-align: left; padding: 11px 12px; border-radius: 18px; background: var(--card); box-shadow: 0 3px 0 #d8c1a2, 0 6px 14px rgba(110,70,30,.10); }
+.tile i { font-style: normal; font-size: 27px; grid-row: 1 / 3; }
+.tile b { font-weight: normal; font-size: 17px; line-height: 1.15; }
+.tile small { font-size: 13px; color: #b0700f; }
+.tile.new::after { content: ''; position: absolute; right: -3px; top: -3px; width: 14px; height: 14px; border-radius: 50%; background: #e8574c; border: 2px solid #fff; }
+.ch { display: flex; align-items: center; gap: 10px; width: 100%; margin: 7px 0; padding: 7px 12px 7px 8px; border-radius: 18px; background: rgba(255,248,236,.9); box-shadow: 0 2px 0 #e2cfb2; text-align: left; }
+.ch > svg { width: 44px; height: 44px; flex: none; }
+.ch span { flex: 1; min-width: 0; }
+.ch b { display: block; font-weight: normal; font-size: 18px; color: #6b3f1f; }
+.ch small { font-size: 13px; color: #b0700f; }
+.ch canvas { width: 28px; height: 28px; }
+.ch.lock { opacity: .5; }
+.ch.open { background: #ffe7c4; }
+.row { margin: 4px 0 12px; }
+
+/* ---------- 우리 집 ---------- */
+#roomHud { display: flex; align-items: center; gap: 10px; padding: 8px 10px; z-index: 60; position: relative; }
+#roomTip { flex: 1; font-size: 15px; line-height: 1.3; color: #6b4a33; }
+#wallet { padding: 8px 14px; border-radius: 16px; background: var(--card); font-size: 19px; color: #c98305; white-space: nowrap; }
+#floor { position: absolute; inset: 0; } /* fixed 면 햄스터와 겹침 순서를 못 섞는다 */
+.fur { position: absolute; padding: 0; background: none; }
+.fur svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 3px 2px rgba(90,50,20,.18)); }
+.fur.ghost svg { opacity: .3; filter: grayscale(1) brightness(1.15); }
+.fur em { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-style: normal; font-size: 16px; padding: 5px 11px; border-radius: 14px; background: rgba(255,250,240,.95); color: #a08a72; white-space: nowrap; box-shadow: 0 2px 0 #dcc5a4; }
+.fur em.can { background: var(--accent); color: #fff; box-shadow: 0 2px 0 #b4572a; }
+.fur.pop { animation: furpop .5s cubic-bezier(.3,1.7,.5,1); } .fur.wig { animation: wig .4s; }
+@keyframes furpop { from { transform: scale(.3) translateY(-60px); } }
+@keyframes wig { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+#roomHam { position: absolute; left: 0; top: 0; z-index: 44; }
+#tabs { position: absolute; left: 0; right: 0; bottom: 0; z-index: 61; display: flex; gap: 6px; padding: 10px 10px calc(14px + env(safe-area-inset-bottom)); }
+#tabs button { flex: 1; min-width: 0; padding: 9px 2px; border-radius: 14px; background: var(--card); font-size: 15px; line-height: 1.15; box-shadow: 0 3px 0 #d8c1a2; overflow-wrap: anywhere; }
+#tabs small { display: block; margin-top: 3px; font-size: 12px; color: #b0700f; }
+#tabs .on { background: #ffd9a8; }
+
+/* ---------- 이야기·설정 ---------- */
+.who svg { width: 130px; height: 130px; }
+.say { padding: 12px 14px; border-radius: 16px; background: #fdeccb; color: #6b4a33 !important; }
+.gift, .streak { color: #c98305 !important; }
+.set { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 6px 14px; margin-bottom: 8px; border-radius: 14px; background: #fdeccb; font-size: 18px; }
+.set i { width: 50px; height: 28px; border-radius: 14px; background: #d8c8b0; position: relative; transition: background .15s; }
+.set i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .15s; }
+.set i.on { background: #6db26a; } .set i.on::after { left: 25px; }
+.set select { font: inherit; font-size: 17px; padding: 6px 8px; border-radius: 10px; border: 1px solid #d8c1a2; background: #fffaf0; color: inherit; max-width: 60%; }
+.card { max-height: 100%; overflow-y: auto; touch-action: pan-y; }
+#legend.many .chip { padding: 4px; } #legend.many .chip span { display: none; }
+body { font-family: var(--font); }
+body.bold, body.bold h1, body.bold h2, body.bold b, body.bold button { font-weight: 600 !important; }
+.fur.ghost { z-index: 45 !important; }
+figcaption { overflow-wrap: anywhere; min-width: 0; } figure { min-width: 0; }
+:lang(ja) figcaption, :lang(zh) figcaption { word-break: normal; }
+.card h2, figcaption, .card p { text-wrap: balance; }
+#tabs { justify-content: center; } #tabs button { max-width: 130px; }

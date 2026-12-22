@@ -1,13 +1,17 @@
 // 캔버스 판: 상자 그리기, 애니메이션, 입력.
-import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1222142241';
-import * as Art from './art.js?v=1222142241';
-import { Sound } from './audio.js?v=1222142241';
+import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1222144906';
+import * as Art from './art.js?v=1222144906';
+import { Sound, Buzz } from './audio.js?v=1222144906';
+import { t as tr, lang, FONT } from './i18n.js?v=1222144906';
 
 const COL = {
   box: { f: '#d9a46a', d: '#b07c45', l: '#efc794' },
   heavy: { f: '#4f6aa8', d: '#33497e', l: '#7690cc' },
   glass: { f: 'rgba(170,225,240,.78)', d: '#5aa9c2', l: 'rgba(255,255,255,.9)' },
   soft: { f: '#f29bb5', d: '#cc6d8c', l: '#ffc8d8' },
+  balloon: { f: '#bb93f2', d: '#7547bd', l: '#e9d9ff', rad: 0.4 },
+  sticky: { f: '#96d45f', d: '#4d8c2b', l: '#dcf7bd', rad: 0.3 },
+  ball: { f: '#ff7a68', d: '#a8372a', l: '#ffd2c8', rad: 0.5 },
 };
 const ease = t => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 
@@ -17,7 +21,7 @@ export class Game {
     this.cv = cv; this.ctx = cv.getContext('2d');
     this.hooks = hooks; // {onChange, onWin, onBreak, onDead}
     this.demo = demo; this.squash = {}; this.pv = {};
-    this.anim = null; this.shake = 0; this.shards = [];
+    this.anim = null; this.shake = 0; this.shards = []; this.conf = [];
     this.lidT = 0;
     this.speed = 1; // 테스트용 배속
     this.resize();
@@ -33,6 +37,7 @@ export class Game {
 
   destroy() { this.dead = true; clearInterval(this.timer); removeEventListener('resize', this.onResize); }
   sfx(n) { if (!this.demo) Sound.play(n); }
+  buzz(p) { if (!this.demo) Buzz.go(p); }
 
   // ---------- 상태 ----------
   load(level) {
@@ -40,7 +45,7 @@ export class Game {
     this.st = initState(level);
     this.hist = [];
     this.rot = 0; this.px = null;
-    this.anim = null; this.shards = []; this.lidT = 0; this.won = false;
+    this.anim = null; this.shards = []; this.conf = []; this.lidT = 0; this.won = false;
     this.squash = {}; this.stuck = false; this.hamSide = 1; this.hamX = null; this.pointT = 0;
     this.fitPos();
     this.changed();
@@ -127,7 +132,7 @@ export class Game {
     this.hist.push({ st: clone(this.st), rot: this.rot, px: this.px });
     const r = drop(this.st, this.rot, this.px);
     before.push([this.px, -ph - 0.4]);
-    this.sfx('drop');
+    this.sfx('drop'); this.buzz(8);
     this.rot = 0; this.px = null; this.fitPos();
     this.play(before, r.steps, [this.st.placed.length - 1]);
   }
@@ -136,7 +141,7 @@ export class Game {
     const before = this.st.placed.map(p => [p.x, p.y]);
     this.hist.push({ st: clone(this.st), rot: this.rot, px: this.px });
     const r = tilt(this.st, dir);
-    this.sfx('tilt');
+    this.sfx('tilt'); this.buzz(14);
     this.play(before, r.steps, null);
   }
   undo() {
@@ -206,7 +211,7 @@ export class Game {
       if (s.t === 'rot') { A.ang = s.a + (s.b - s.a) * ease(k); A.pos = s.pos; }
       else if (s.t === 'move') { A.pos = s.a.map((p, j) => { const q = s.b[j] || p; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }); }
       else if (s.t === 'land' && !s.done) { s.done = true; this.sfx(s.phase === 'down' ? 'thud' : 'slide'); A.pos = s.pos; if (s.phase === 'down') for (const k of s.moved) this.squash[k] = now; }
-      else if (s.t === 'break' && !s.done) { s.done = true; A.pos = s.pos; this.burst(s.k, s.pos); this.sfx('glass'); this.shake = 0.5; }
+      else if (s.t === 'break' && !s.done) { s.done = true; A.pos = s.pos; this.burst(s.k, s.pos); this.sfx('glass'); this.buzz([70, 40, 90]); this.shake = 0.5; }
       if (k < 1) return;
       A.i++; A.t0 = now;
     }
@@ -214,7 +219,15 @@ export class Game {
   afterAnim() {
     this.changed();
     if (this.st.broken != null) { this.hooks.onBreak?.(); return; }
-    if (isWin(this.st)) { this.won = true; this.lidT = 0.0001; this.sfx('lid'); this.sfx('win'); const st = this.st; setTimeout(() => { if (this.st === st) this.hooks.onWin?.(st.tilts); }, 750 / this.speed); }
+    if (isWin(this.st)) { this.won = true; this.lidT = 0.0001; this.sfx('lid'); this.sfx('win'); this.buzz([20, 60, 20, 60, 40]); this.party(); const st = this.st; setTimeout(() => { if (this.st === st) this.hooks.onWin?.(st.tilts); }, 750 / this.speed); }
+  }
+  party() { // 꽃가루
+    if (this.demo) return;
+    const L = this.L || this.layout(), col = ['#ff7a68', '#ffc84a', '#6cc9f5', '#96d45f', '#bb93f2', '#f29bb5'];
+    for (let i = 0; i < 70; i++) {
+      const s = i % 2 ? 1 : -1;
+      this.conf.push({ x: L.cx + s * this.W * 0.3, y: L.cy, vx: -s * (Math.random() * 190 - 40), vy: -260 - Math.random() * 330, r: Math.random() * 6, vr: Math.random() * 10 - 5, w: 5 + Math.random() * 5, c: col[i % 6], life: 2.4 });
+    }
   }
   burst(k, pos) {
     const p = this.st.placed[k]; if (!p) return;
@@ -253,6 +266,7 @@ export class Game {
     if (this.anim) this.stepAnim(now);
     if (this.r0 && this.W !== this.cv.getBoundingClientRect().width) this.resize();
     this.r0 = true;
+    if (this.W < 40) return; // 화면이 숨어 있으면 움직임만 진행하고 그리지 않는다
     const g = this.ctx, { w, h, ex, ew, walls = [] } = this.level;
     g.clearRect(0, 0, this.W, this.H);
     const L = this.layout(); this.L = L;
@@ -310,7 +324,7 @@ export class Game {
       g.save();
       if (sy !== 1) { g.translate(0, Y + ph * c); g.scale(1, sy); g.translate(0, -(Y + ph * c)); }
       if (danger) g.translate(Math.sin(now / 28 + k) * c * 0.018, 0);
-      drawPiece(g, p.t, p.cells, X, Y, c, mood === 'broken', false, { mood, now, seed: p.i });
+      drawPiece(g, p.t, p.cells, X, p.t === T.BALLOON ? Y + Math.sin(now / 420 + p.i) * c * 0.02 : Y, c, mood === 'broken', false, { mood, now, seed: p.i, turn: (q[0] - q[1]) * Math.PI / 2, fix: p.fix });
       g.restore();
     });
     // 뚜껑 날개 (입구만 열림)
@@ -361,9 +375,9 @@ export class Game {
         drawPiece(g, this.level.items[this.st.next].t, cells, ox + this.px * c + (selfBreak ? Math.sin(now / 28) * c * 0.02 : 0), y, c, false, false, { mood: selfBreak ? 'scared' : ok ? 'idle' : 'grit', now, seed: this.st.next });
         g.globalAlpha = 1;
         const bigShape = cells.length > 1 && rotations(cells).length > 1;
-        if (pv.dropWhy) label = ['여기 넣으면 깨져요!', '#d63b41'];
-        else if (!ok) label = [pv.turn ? '짐을 톡 눌러 돌려요' : '입구가 막혔어요. 기울여요', '#a8562a'];
-        else if (this.level.teach && bigShape && !this.rot && this.st.next < 2) label = ['톡 누르면 돌아가요', '#8d7562'];
+        if (pv.dropWhy) label = [tr('breakHere'), '#d63b41'];
+        else if (!ok) label = [pv.turn ? tr('tapTurn') : tr('blocked'), '#a8562a'];
+        else if (this.level.teach && bigShape && !this.rot && this.st.next < 2) label = [tr('tapHint'), '#8d7562'];
         if (label) label.push(L.cx + ox + (this.px + dims(cells)[0] / 2) * c, L.cy + y - c * 0.32);
         if (!ok) { // 못 넣음 표시
           g.strokeStyle = '#e5484d'; g.lineWidth = 4;
@@ -390,23 +404,34 @@ export class Game {
     g.restore();
 
     if (label) { // 짐 위 말풍선
-      g.font = '15px Jua, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `15px ${FONT[lang()] || FONT.ko}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       const tw = g.measureText(label[0]).width + 22, x = Math.max(tw / 2 + 6, Math.min(this.W - tw / 2 - 6, label[2])), y = label[3] - 8;
       g.fillStyle = '#fffaf0'; rr(g, x - tw / 2, y - 14, tw, 28, 14); g.fill();
       g.strokeStyle = label[1]; g.lineWidth = 1.5; g.stroke();
       g.fillStyle = label[1]; g.fillText(label[0], x, y + 1);
     }
 
+    if (this.conf.length) {
+      const dt = Math.min(0.05, (now - (this.confT || now)) / 1000);
+      this.conf = this.conf.filter(p => (p.life -= dt) > 0);
+      for (const p of this.conf) {
+        p.vy += 620 * dt; p.vx *= 1 - dt; if (p.vy > 150) p.vy = 150; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.globalAlpha = Math.min(1, p.life * 2); g.fillStyle = p.c;
+        g.fillRect(-p.w / 2, -p.w * 0.3 * Math.abs(Math.cos(p.r * 2)), p.w, p.w * 0.6 * Math.abs(Math.cos(p.r * 2)) + 1); g.restore();
+      }
+    }
+    this.confT = now;
+
     // 남은 짐 전부 (넣는 순서대로 왼쪽부터) — 미리 계획할 수 있게
     if (!this.won && !this.demo) {
       const q = this.level.items.slice(this.st.next + 1);
-      g.font = '14px Jua, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.font = `14px ${FONT[lang()] || FONT.ko}`; g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillStyle = 'rgba(62,47,37,.65)';
-      g.fillText(q.length ? '다음' : '마지막 짐이에요', 14, 32);
+      g.fillText(q.length ? tr('next') : tr('lastItem'), 14, 32);
       const sh = q.map(it => { const cells = parseShape(it.s); return [it.t, cells, ...dims(cells)]; });
       const cols = sh.reduce((a, b) => a + b[2], 0), gap = 9;
-      const qc = Math.min(17, (this.W - 66 - gap * sh.length) / Math.max(1, cols));
-      let qx = 50;
+      const qc = Math.min(17, (this.W - 36 - Math.max(50, 24 + g.measureText(tr('next')).width) - gap * sh.length) / Math.max(1, cols));
+      let qx = Math.max(50, 24 + g.measureText(tr('next')).width);
       sh.forEach(([t, cells, pw, ph], i) => {
         g.globalAlpha = i === 0 ? 1 : 0.8;
         drawPiece(g, t, cells, qx, 32 - ph * qc / 2, qc, false, true);
@@ -440,32 +465,31 @@ export class Game {
   // ---------- 입력 ----------
   bindInput() {
     let down = null;
+    const at = e => { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const nearPiece = (x, y) => { const hb = this.hit, c = this.L?.c || 40; return hb && y > hb.y - c * 0.6 && y < hb.y + hb.h + c * 0.3 && x > hb.x - c * 1.2 && x < hb.x + hb.w + c * 1.2; };
     this.cv.addEventListener('pointerdown', e => {
       Sound.unlock();
-      const r = this.cv.getBoundingClientRect();
-      down = { x: e.clientX - r.left, y: e.clientY - r.top, moved: 0 };
+      const [x, y] = at(e);
+      down = { x, y, moved: 0, piece: nearPiece(x, y) };
+      try { this.cv.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
     });
     this.cv.addEventListener('pointermove', e => {
-      if (!down || this.busy) return;
-      const r = this.cv.getBoundingClientRect();
-      const x = e.clientX - r.left;
-      const c = this.L?.c || 40;
-      const dx = x - down.x;
-      if (Math.abs(dx) > c * 0.8) { this.movePiece(Math.sign(dx)); down.x = x; down.moved = 1; }
+      if (!down || this.busy || down.done) return;
+      const [x, y] = at(e), c = this.L?.c || 40, dx = x - down.x, dy = y - down.y;
+      if (dy > 46 && dy > Math.abs(dx) * 1.4) { down.done = down.moved = 1; this.doDrop(); } // 아래로 쓸기 = 넣기
+      else if (down.piece) { if (Math.abs(dx) > c * 0.8) { this.movePiece(Math.sign(dx)); down.x = x; down.y = y; down.moved = 1; } } // 짐을 잡고 옆으로 = 옮기기
+      else if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) { down.done = down.moved = 1; this.doTilt(Math.sign(dx)); } // 상자를 옆으로 쓸기 = 기울이기
     });
+    this.cv.addEventListener('pointercancel', () => { down = null; });
     this.cv.addEventListener('pointerup', e => {
       if (!down) return;
-      const r = this.cv.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
-      const d = down; down = null;
-      if (d.moved || this.busy) return;
-      const hb = this.hit; const c = this.L?.c || 40;
-      // 짐 근처를 톡 → 돌리기. 짐 양옆 화살표 → 옮기기
-      if (hb && y > hb.y - c * 0.6 && y < hb.y + hb.h + c * 0.6) {
-        if (x < hb.x - c * 0.1) this.movePiece(-1);
-        else if (x > hb.x + hb.w + c * 0.1) this.movePiece(1);
-        else this.rotate();
-      }
+      const [x, y] = at(e), d = down; down = null;
+      if (d.moved || this.busy || !nearPiece(x, y)) return;
+      const hb = this.hit, c = this.L?.c || 40;
+      // 짐을 톡 → 돌리기. 짐 양옆 화살표 → 옮기기
+      if (x < hb.x - c * 0.1) this.movePiece(-1);
+      else if (x > hb.x + hb.w + c * 0.1) this.movePiece(1);
+      else this.rotate();
     });
     addEventListener('keydown', e => {
       if (!this.level || document.querySelector('#layer:not(.off)')) return;
@@ -556,14 +580,16 @@ export function drawPiece(g, t, cells, x0, y0, c, broken, mini, face) {
   const col = COL[t] || COL.box;
   const set = new Set(cells.map(([x, y]) => x + ',' + y));
   const has = (x, y) => set.has(x + ',' + y);
-  const pad = Math.max(1.5, c * 0.06);
+  if (t === 'ball') { drawBall(g, x0 + c / 2, y0 + c / 2, c * 0.475, face?.turn || 0); if (!mini) face_(g, t, cells, x0, y0, c, face); return; }
+  const isNew = t === 'balloon' || t === 'sticky';
+  const pad = Math.max(isNew ? 1 : 1.5, c * (isNew ? 0.03 : 0.06));
   // 몸통: 칸마다, 이웃과 붙은 쪽은 여백 없이
   const body = (inset, color) => {
     g.fillStyle = color;
     for (const [cx, cy] of cells) {
       const l = has(cx - 1, cy) ? 0 : inset, r = has(cx + 1, cy) ? 0 : inset;
       const tp = has(cx, cy - 1) ? 0 : inset, b = has(cx, cy + 1) ? 0 : inset;
-      const rad = c * 0.16;
+      const rad = c * (col.rad || 0.16);
       const x = x0 + cx * c + l, y = y0 + cy * c + tp, w = c - l - r, h = c - tp - b;
       g.beginPath();
       // 바깥 모서리만 둥글게
@@ -577,6 +603,7 @@ export function drawPiece(g, t, cells, x0, y0, c, broken, mini, face) {
   };
   body(pad, col.d);
   body(pad + Math.max(1.5, c * 0.07), col.f);
+  if (isNew) { newLook(g, t, cells, has, x0, y0, c, col, face); if (!mini) face_(g, t, cells, x0, y0, c, face); return; }
   if (mini) return;
   // 무늬
   for (const [cx, cy] of cells) {
@@ -616,5 +643,38 @@ function cracks(g, cells, x0, y0, c) {
       g.beginPath(); g.moveTo(x + c * 0.1, y + c * 0.16); g.lineTo(x + c * 0.4, y + c * 0.3); g.lineTo(x + c * 0.3, y + c * 0.62); g.lineTo(x + c * 0.5, y + c * 0.92);
       g.moveTo(x + c * 0.4, y + c * 0.3); g.lineTo(x + c * 0.72, y + c * 0.2); g.lineTo(x + c * 0.92, y + c * 0.36); g.stroke();
     }
+  }
+}
+function face_(g, t, cells, x0, y0, c, face) {
+  const [ax, ay] = faceAt(cells), x = x0 + ax * c, y = y0 + ay * c;
+  if (!Art.face(g, t, x, y, c, face)) drawFace(g, t === 'sticky' ? 'soft' : 'box', x, y, c, face);
+}
+function drawBall(g, x, y, r, a) {
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#fff4e2'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+  g.save(); g.rotate(a); g.clip(); g.fillStyle = '#ff7a68'; // 비치볼 무늬
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r * 1.05, i * 2.094, i * 2.094 + 1.047); g.closePath(); g.fill(); }
+  g.restore();
+  g.fillStyle = 'rgba(255,244,226,.86)'; g.beginPath(); g.ellipse(0, r * 0.08, r * 0.8, r * 0.58, 0, 0, 7); g.fill(); // 얼굴 자리
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.ellipse(-r * 0.45, -r * 0.62, r * 0.2, r * 0.11, -0.6, 0, 7); g.fill();
+  g.strokeStyle = '#a8372a'; g.lineWidth = Math.max(1.5, r * 0.13); g.beginPath(); g.arc(0, 0, r * 0.94, 0, 7); g.stroke();
+  g.restore();
+}
+function newLook(g, t, cells, has, x0, y0, c, col, face) {
+  const tl = cells.reduce((a, p) => p[1] < a[1] || (p[1] === a[1] && p[0] < a[0]) ? p : a);
+  g.fillStyle = 'rgba(255,255,255,.8)';
+  g.beginPath(); g.ellipse(x0 + (tl[0] + 0.27) * c, y0 + (tl[1] + 0.24) * c, c * 0.1, c * 0.055, -0.7, 0, 7); g.fill();
+  g.beginPath(); g.arc(x0 + (tl[0] + 0.17) * c, y0 + (tl[1] + 0.38) * c, c * 0.028, 0, 7); g.fill();
+  if (t === 'balloon') { // 매듭과 끈
+    const low = cells.filter(p => !has(p[0], p[1] + 1)).reduce((a, p) => p[1] > a[1] ? p : a), x = x0 + (low[0] + 0.5) * c, y = y0 + (low[1] + 0.97) * c;
+    g.strokeStyle = '#8a6a4a'; g.lineWidth = Math.max(1, c * 0.03); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + c * 0.1, y + c * 0.1, x, y + c * 0.2); g.stroke();
+    g.fillStyle = col.d; g.beginPath(); g.moveTo(x, y - c * 0.07); g.lineTo(x + c * 0.09, y + c * 0.05); g.lineTo(x - c * 0.09, y + c * 0.05); g.closePath(); g.fill();
+  } else { // 젤리 거품, 붙은 뒤에는 가장자리로 흘러내린 자국
+    g.fillStyle = 'rgba(255,255,255,.35)';
+    for (const [cx, cy] of cells) { g.beginPath(); g.arc(x0 + (cx + 0.8) * c, y0 + (cy + 0.74) * c, c * 0.05, 0, 7); g.arc(x0 + (cx + 0.2) * c, y0 + (cy + 0.82) * c, c * 0.032, 0, 7); g.fill(); }
+    if (face?.fix) { g.fillStyle = col.d; for (const [cx, cy] of cells) { const X = x0 + cx * c, Y = y0 + cy * c;
+      if (!has(cx, cy + 1)) for (const k of [0.25, 0.55, 0.8]) { g.beginPath(); g.ellipse(X + k * c, Y + c * 0.97, c * 0.09, c * 0.05, 0, 0, 7); g.fill(); }
+      if (!has(cx - 1, cy)) for (const k of [0.35, 0.7]) { g.beginPath(); g.ellipse(X + c * 0.03, Y + k * c, c * 0.05, c * 0.09, 0, 0, 7); g.fill(); }
+      if (!has(cx + 1, cy)) for (const k of [0.35, 0.7]) { g.beginPath(); g.ellipse(X + c * 0.97, Y + k * c, c * 0.05, c * 0.09, 0, 0, 7); g.fill(); } } }
   }
 }
