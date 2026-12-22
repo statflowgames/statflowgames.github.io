@@ -1,7 +1,8 @@
-import { LEVELS } from './levels.js?v=1222114650';
-import { Game, drawPiece } from './game.js?v=1222114650';
-import { Sound } from './audio.js?v=1222114650';
-import { parseShape, dims } from './core.js?v=1222114650';
+import { LEVELS } from './levels.js?v=1222142241';
+import { Game, drawPiece } from './game.js?v=1222142241';
+import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222142241';
+import { Sound } from './audio.js?v=1222142241';
+import { parseShape, dims } from './core.js?v=1222142241';
 
 const $ = s => document.querySelector(s);
 const SAVE = 'tiltpack.v2';
@@ -56,17 +57,20 @@ const game = new Game($('#cv'), {
     const lv = LEVELS[cur];
     const st = tilts <= lv.par ? 3 : tilts <= lv.par + 2 ? 2 : 1;
     save.stars[cur] = Math.max(save.stars[cur] || 0, st); store();
+    if ($('#play').classList.contains('off')) { buildGrid(); return; } // 그 사이 목록으로 나갔으면 별만 저장
     const last = cur >= LEVELS.length - 1;
-    modal(`<h2>다 담았어요!</h2><div class="stars">${[1, 2, 3].map(k => `<span class="${k <= st ? 'on' : ''}">★</span>`).join('')}</div>
+    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>다 담았어요!</h2><div class="stars">${[1, 2, 3].map(k => `<span class="${k <= st ? 'on' : ''}">★</span>`).join('')}</div>
       <p>기울이기 ${tilts}번 · 최소 ${lv.par}번</p>
       <div class="btns"><button class="btn" data-a="retry">다시</button><button class="btn main" data-a="${last ? 'menu' : 'next'}">${last ? '목록' : '다음'}</button></div>`);
+    drawHam($('#layer .ham'), 'carry');
   },
   onBreak: () => {
     const y = game.st.why || {};
     const why = y.k === 'heavy' ? '무거운 책에 깔렸어요.<br>책은 유리 바로 위에 두면 안 돼요.'
       : `한 번에 ${y.dist}칸이나 ${y.side ? '미끄러졌어요' : '떨어졌어요'}.<br>유리는 2칸까지만 괜찮아요.`;
-    modal(`<h2>쨍그랑!</h2><p>${why}</p>
+    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>쨍그랑!</h2><p>${why}</p>
       <div class="btns"><button class="btn" data-a="retry">다시</button><button class="btn main" data-a="undo">되돌리기</button></div>`);
+    drawHam($('#layer .ham'), 'surprised');
   },
   onStuck: refresh,
 });
@@ -90,7 +94,15 @@ function start(i) {
   $('#title').classList.add('off'); $('#play').classList.remove('off');
   $('#lvTitle b').textContent = name(i);
   $('#lvTitle span').textContent = CH[chOf(i)].name;
-  // 이 판에 나오는 특수한 짐: 아래에 늘 보이고, 누르면 설명이 다시 열린다
+  const kinds = legend(lv);
+  game.resize();
+  game.load(lv);
+  fitBg();
+  const fresh = (i === 0 ? ['box'] : []).concat(kinds).filter(k => !save.seen[k]);
+  if (fresh.length) showKind(fresh[0], fresh.slice(1));
+}
+// 이 판에 나오는 특수한 짐: 아래에 늘 보이고, 누르면 설명이 다시 열린다
+function legend(lv) {
   const kinds = kindsIn(lv), leg = $('#legend'); leg.innerHTML = '';
   for (const k of kinds.length ? kinds : ['box']) {
     const b = document.createElement('button'); b.className = 'chip';
@@ -99,10 +111,7 @@ function start(i) {
     leg.appendChild(b);
     drawIcon(b.querySelector('canvas'), k, '00', 56);
   }
-  game.resize();
-  game.load(lv);
-  const fresh = (i === 0 ? ['box'] : []).concat(kinds).filter(k => !save.seen[k]);
-  if (fresh.length) showKind(fresh[0], fresh.slice(1));
+  return kinds;
 }
 
 // 짐 설명 카드
@@ -137,7 +146,7 @@ async function runDemo(cv, d) {
 
 function menu() {
   $('#play').classList.add('off'); $('#title').classList.remove('off');
-  buildGrid();
+  buildGrid(); fitBg();
 }
 
 function buildGrid() {
@@ -167,6 +176,8 @@ function drawIcon(cv, t, s, cell) {
   g.clearRect(0, 0, cv.width, cv.height);
   s = s || '00';
   if (t === 'wall') {
+    const n = Math.min(cv.width, cv.height) * 0.86;
+    if (sprite(g, 'wall', (cv.width - n) / 2, (cv.height - n) / 2, n, n)) return;
     g.fillStyle = '#6b4424';
     const c = Math.min(cv.width, cv.height) * 0.7;
     g.beginPath(); g.roundRect((cv.width - c) / 2, (cv.height - c) / 2, c, c, c * 0.15); g.fill();
@@ -178,20 +189,23 @@ function drawIcon(cv, t, s, cell) {
   drawPiece(g, t, cells, (cv.width - pw * c) / 2, (cv.height - ph * c) / 2, c, false);
 }
 
-function drawLogo() {
-  const cv = $('#logoCv'), g = cv.getContext('2d');
-  g.save(); g.translate(120, 100); g.rotate(-0.22);
-  g.fillStyle = 'rgba(80,50,20,.18)'; g.fillRect(-62, -36, 132, 92);
-  g.fillStyle = '#8a5a2e'; g.fillRect(-68, -46, 136, 94);
-  g.fillStyle = '#c99561'; g.fillRect(-60, -40, 120, 84);
-  const c = 28;
-  drawPiece(g, 'heavy', parseShape('00 10'), -60, 16, c);
-  drawPiece(g, 'box', parseShape('00 01 11'), 4, -12, c);
-  drawPiece(g, 'glass', parseShape('00'), -4, 16, c);
-  drawPiece(g, 'soft', parseShape('00'), 32, -12, c);
-  g.fillStyle = '#b5824f'; g.fillRect(-68, -52, 60, 9); g.fillRect(28, -52, 40, 9);
-  g.restore();
-  drawPiece(g, 'box', parseShape('00 10'), 98, 4, 22); // 입구로 들어가는 짐
+// 배경: 그림 속 바닥선이 상자 바로 뒤에 오게 맞춘다
+const BG = { w: 1024, h: 1792, line: 0.67, x: [0, 0, 0, .5, .5, .3] };
+function setBg(ch, floorY) {
+  const el = $('#bg'), W = innerWidth, H = innerHeight, y = floorY ?? H * 0.67;
+  const s = Math.max(W / BG.w, y / (BG.h * BG.line), (H - y) / (BG.h * (1 - BG.line)));
+  el.style.backgroundImage = `url("${bgUrl(ch)}")`;
+  el.style.backgroundSize = `${BG.w * s}px ${BG.h * s}px`;
+  el.style.backgroundPosition = `${(W - BG.w * s) * BG.x[ch]}px ${y - BG.h * s * BG.line}px`;
+}
+function fitBg() {
+  if ($('#play').classList.contains('off')) { setBg(0); return; }
+  const L = game.layout(), lv = LEVELS[cur];
+  setBg(chOf(cur), $('#cv').getBoundingClientRect().top + L.cy + lv.h * L.c / 2 - 14);
+}
+addEventListener('resize', () => setTimeout(fitBg, 0));
+function drawHam(cv, pose) {
+  const g = cv.getContext('2d'); hamster(g, pose, cv.width / 2, cv.height - 6, cv.height * 0.7);
 }
 
 function modal(html) {
@@ -236,8 +250,11 @@ function toast(msg) {
 $('#bReset').onclick = () => game.restart();
 addEventListener('pointerdown', () => Sound.unlock(), { once: true });
 
-drawLogo();
-buildGrid();
+buildGrid(); fitBg();
+artReady.then(ok => { // 그림이 오면 이미 그려 둔 작은 아이콘도 다시
+  if (!ok) return;
+  if ($('#play').classList.contains('off')) buildGrid(); else legend(LEVELS[cur]);
+});
 
 // 테스트용
 window.__tp = { start, solve: () => game.autoSolve(), game, LEVELS, save };

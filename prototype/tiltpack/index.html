@@ -6,22 +6,24 @@
   <meta name="theme-color" content="#f4e7d3" />
   <meta name="description" content="짐은 입구로만 들어가요. 상자를 기울여서 빈틈없이 담는 퍼즐" />
   <title>기울여 담기 (시제품)</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="art/icon-180.png" type="image/png" />
+  <link rel="apple-touch-icon" href="art/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1222114650" />
+  <link rel="stylesheet" href="style.css?v=1222142241" />
 </head>
 <body>
   <div id="app">
+    <div id="bg"></div>
     <section id="title">
       <div class="logo">
-        <canvas id="logoCv" width="240" height="170"></canvas>
+        <img src="art/title.webp?v=1222142241" width="300" height="169" alt="" />
         <h1>기울여 담기</h1>
         <p>짐은 입구로만 들어가요.<br />상자를 기울여 빈틈없이 담아 보세요.</p>
       </div>
       <div id="grid"></div>
-      <div class="ver">시제품 v0.2 · 30 스테이지</div>
+      <div class="ver">시제품 v0.3 · 30 스테이지</div>
     </section>
 
     <section id="play" class="off">
@@ -47,6 +49,6 @@
     <div id="toast"></div>
     <div id="layer" class="off"></div>
   </div>
-  <script type="module" src="js/main.js?v=1222114650"></script>
+  <script type="module" src="js/main.js?v=1222142241"></script>
 </body>
 </html>

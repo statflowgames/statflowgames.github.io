@@ -113,3 +113,11 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 @keyframes nudge { 50% { transform: scale(1.06); } }
 #tiltInfo { text-align: center; line-height: 1.35; font-size: 14px; }
 @media (max-height: 640px) { .big { height: 60px; } .chip { min-height: 36px; } }
+
+/* ---------- 그림 ---------- */
+#bg { position: absolute; inset: 0; background-repeat: no-repeat; }
+#title { background: rgba(255,246,228,.55); }
+.logo img { display: block; margin: 0 auto; width: min(300px, 78vw); height: auto; }
+.card canvas.ham { width: 130px; height: 130px; margin: -8px auto -4px; }
+#tiltInfo, .sm { color: #7a5a3e; }
+.demos canvas { background: #fdeccb; }

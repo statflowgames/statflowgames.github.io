@@ -1,6 +1,7 @@
 // 캔버스 판: 상자 그리기, 애니메이션, 입력.
-import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1222114650';
-import { Sound } from './audio.js?v=1222114650';
+import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1222142241';
+import * as Art from './art.js?v=1222142241';
+import { Sound } from './audio.js?v=1222142241';
 
 const COL = {
   box: { f: '#d9a46a', d: '#b07c45', l: '#efc794' },
@@ -40,7 +41,7 @@ export class Game {
     this.hist = [];
     this.rot = 0; this.px = null;
     this.anim = null; this.shards = []; this.lidT = 0; this.won = false;
-    this.squash = {}; this.stuck = false;
+    this.squash = {}; this.stuck = false; this.hamSide = 1; this.hamX = null; this.pointT = 0;
     this.fitPos();
     this.changed();
   }
@@ -153,6 +154,7 @@ export class Game {
     if (!sol) return null;
     const a = sol.path[0];
     if (a?.k === 'D') { this.rot = a.rot; this.px = a.x; this.changed(); }
+    this.pointT = performance.now() + 1800;
     return a;
   }
 
@@ -212,7 +214,7 @@ export class Game {
   afterAnim() {
     this.changed();
     if (this.st.broken != null) { this.hooks.onBreak?.(); return; }
-    if (isWin(this.st)) { this.won = true; this.lidT = 0.0001; this.sfx('lid'); this.sfx('win'); setTimeout(() => this.hooks.onWin?.(this.st.tilts), 750 / this.speed); }
+    if (isWin(this.st)) { this.won = true; this.lidT = 0.0001; this.sfx('lid'); this.sfx('win'); const st = this.st; setTimeout(() => { if (this.st === st) this.hooks.onWin?.(st.tilts); }, 750 / this.speed); }
   }
   burst(k, pos) {
     const p = this.st.placed[k]; if (!p) return;
@@ -260,28 +262,36 @@ export class Game {
     let sx = 0;
     if (this.shake > 0) { sx = Math.sin(now / 25) * this.shake * 10; this.shake = Math.max(0, this.shake - 0.02); }
 
+    // 기울이는 동안에도 상자의 가장 낮은 곳이 바닥에 닿아 있게
+    const wall = c * 0.2, floor = L.cy + h * c / 2 + wall;
+    const reach = (p, q) => Math.abs(Math.cos(ang)) * p / 2 + Math.abs(Math.sin(ang)) * q / 2;
+    const cy = this.demo ? L.cy : floor - reach(h * c + wall * 2, w * c + wall * 2);
+    this.floor = floor;
+    const halfW = reach(w * c + wall * 2, h * c + wall * 2);
+    if (!this.demo) { // 바닥 그림자
+      g.fillStyle = 'rgba(120,70,25,.20)';
+      g.beginPath(); g.ellipse(L.cx + c * 0.1, floor, halfW * 1.06, c * 0.13, 0, 0, 7); g.fill();
+      this.drawHamster(g, now, L.cx, floor, halfW, c, ang);
+    }
+
     g.save();
-    g.translate(L.cx + sx, L.cy);
+    g.translate(L.cx + sx, cy);
     g.rotate(ang);
     const ox = -w * c / 2, oy = -h * c / 2;
-    // 그림자
-    g.fillStyle = 'rgba(80,50,20,.18)';
-    rr(g, ox - c * 0.18 + 6, oy + 10, w * c + c * 0.36, h * c + c * 0.2, c * 0.2); g.fill();
-    // 상자 안쪽
-    g.fillStyle = '#8a5a2e';
-    rr(g, ox - c * 0.18, oy - 2, w * c + c * 0.36, h * c + c * 0.2, c * 0.16); g.fill();
-    g.fillStyle = '#c99561';
-    g.fillRect(ox, oy, w * c, h * c);
-    // 바닥 줄무늬(골판지)
-    g.strokeStyle = 'rgba(120,80,40,.18)'; g.lineWidth = 1;
+    // 상자 틀과 안쪽
+    const line = Math.max(1.5, c * 0.045);
+    g.fillStyle = '#e6a656'; g.strokeStyle = '#8a4b1c'; g.lineWidth = line;
+    rr(g, ox - wall, oy - c * 0.06, w * c + wall * 2, h * c + wall + c * 0.06, c * 0.16); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,232,180,.55)'; g.fillRect(ox - wall + line, oy + c * 0.05, c * 0.045, h * c); g.fillRect(ox + w * c + line * 0.9, oy + c * 0.05, c * 0.045, h * c);
+    g.fillStyle = '#9b5430'; g.fillRect(ox, oy, w * c, h * c);
+    g.strokeStyle = 'rgba(82,38,14,.34)'; g.lineWidth = 1;
     for (let i = 1; i < w; i++) { g.beginPath(); g.moveTo(ox + i * c, oy); g.lineTo(ox + i * c, oy + h * c); g.stroke(); }
     for (let i = 1; i < h; i++) { g.beginPath(); g.moveTo(ox, oy + i * c); g.lineTo(ox + w * c, oy + i * c); g.stroke(); }
+    g.strokeStyle = '#8a4b1c'; g.lineWidth = line * 0.8; g.strokeRect(ox, oy, w * c, h * c);
     // 칸막이
     for (const s of walls) {
       const x = ox + +s[0] * c, y = oy + +s[1] * c;
-      g.fillStyle = '#6b4424'; rr(g, x + 1, y + 1, c - 2, c - 2, c * 0.12); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.15)'; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(x + c * 0.2, y + c * 0.35); g.lineTo(x + c * 0.8, y + c * 0.35); g.moveTo(x + c * 0.2, y + c * 0.65); g.lineTo(x + c * 0.8, y + c * 0.65); g.stroke();
+      if (!Art.sprite(g, 'wall', x + 1, y + 1, c - 2, c - 2)) { g.fillStyle = '#5a3216'; rr(g, x + 1, y + 1, c - 2, c - 2, c * 0.12); g.fill(); }
     }
     // 떨어질 자리 미리 보기
     const pv = this.pv, idle = !this.anim && !this.won && this.st.broken == null;
@@ -304,33 +314,34 @@ export class Game {
       g.restore();
     });
     // 뚜껑 날개 (입구만 열림)
-    const lidH = c * 0.28;
-    g.fillStyle = '#b5824f';
-    const lt = this.lidT;
-    if (lt > 0) { this.lidT = Math.min(1, lt + 0.06); }
-    if (ex > 0) { rr(g, ox - c * 0.18, oy - lidH, ex * c + c * 0.18, lidH, 4); g.fill(); }
-    if (ex + ew < w) { rr(g, ox + (ex + ew) * c, oy - lidH, (w - ex - ew) * c + c * 0.18, lidH, 4); g.fill(); }
-    // 입구 테두리 표시
-    g.strokeStyle = 'rgba(255,240,200,.9)'; g.lineWidth = 3; g.setLineDash([6, 5]);
-    g.beginPath(); g.moveTo(ox + ex * c + 2, oy - lidH / 2); g.lineTo(ox + (ex + ew) * c - 2, oy - lidH / 2); g.stroke();
-    g.setLineDash([]);
-    if (lt > 0) { // 닫히는 뚜껑
+    const lidH = c * 0.3, lt = this.lidT;
+    if (lt > 0) this.lidT = Math.min(1, lt + 0.06);
+    const flap = (x, fw) => {
+      if (fw < 2) return;
+      g.fillStyle = '#efb163'; g.strokeStyle = '#8a4b1c'; g.lineWidth = line;
+      rr(g, x, oy - lidH, fw, lidH, c * 0.09); g.fill(); g.stroke();
+      const y1 = oy - lidH * 0.16, y2 = oy - lidH * 0.42, n = Math.max(2, Math.round(fw / (c * 0.13))), m = c * 0.08; // 골판지 물결
+      g.lineWidth = Math.max(1, c * 0.025); g.beginPath();
+      for (let k = 0; k <= n; k++) { const px = x + m + (fw - m * 2) * k / n; k ? g.lineTo(px, k % 2 ? y2 : y1) : g.moveTo(px, y1); }
+      g.stroke(); g.beginPath(); g.moveTo(x + m, oy - lidH * 0.52); g.lineTo(x + fw - m, oy - lidH * 0.52); g.stroke();
+    };
+    if (ex > 0) flap(ox - wall, ex * c + wall);
+    if (ex + ew < w) flap(ox + (ex + ew) * c, (w - ex - ew) * c + wall);
+    if (lt > 0) { // 닫히는 뚜껑과 테이프
       const k = ease(this.lidT);
-      g.fillStyle = '#b5824f';
-      rr(g, ox + ex * c, oy - lidH, ew * c * k, lidH, 4); g.fill();
-      g.fillStyle = '#e8cf9a';
-      g.fillRect(ox - c * 0.18, oy - lidH * 0.65, (w * c + c * 0.36) * k, lidH * 0.3);
+      flap(ox + ex * c - (ex ? 0 : wall), (ew * c + (ex ? 0 : wall) + (ex + ew < w ? 0 : wall)) * k);
+      g.fillStyle = 'rgba(255,236,190,.95)'; g.fillRect(ox - wall, oy - lidH * 0.98, (w * c + wall * 2) * k, lidH * 0.36);
+    } else { // 입구 표시
+      g.strokeStyle = 'rgba(224,120,63,.85)'; g.lineWidth = 3; g.setLineDash([6, 5]);
+      g.beginPath(); g.moveTo(ox + ex * c + 4, oy - lidH / 2); g.lineTo(ox + (ex + ew) * c - 4, oy - lidH / 2); g.stroke();
+      g.setLineDash([]);
     }
-    // 테이프 무늬
-    g.fillStyle = 'rgba(255,236,190,.45)';
-    g.fillRect(ox - c * 0.18, oy + h * c * 0.45, c * 0.18, c * 0.5);
-    g.fillRect(ox + w * c, oy + h * c * 0.45, c * 0.18, c * 0.5);
 
     // 깨진 조각
     this.shards = this.shards.filter(s => s.life > 0);
     for (const s of this.shards) {
       s.x += s.vx * 0.016; s.y += s.vy * 0.016; s.vy += 12 * 0.016; s.life -= 0.012;
-      g.fillStyle = `rgba(190,235,250,${s.life})`;
+      g.fillStyle = `rgba(120,220,255,${Math.min(1, s.life * 1.5)})`;
       g.save(); g.translate(ox + s.x * c, oy + s.y * c); g.rotate(s.r + s.life * 6);
       g.beginPath(); g.moveTo(0, -c * 0.12); g.lineTo(c * 0.09, c * 0.08); g.lineTo(-c * 0.08, c * 0.06); g.closePath(); g.fill();
       g.restore();
@@ -361,7 +372,7 @@ export class Game {
           g.beginPath(); g.arc(mx, my, c * 0.32, 0, 7); g.moveTo(mx - c * 0.22, my - c * 0.22); g.lineTo(mx + c * 0.22, my + c * 0.22); g.stroke();
         } else { // 떨어질 자리 화살표
           const [pw] = dims(cells);
-          g.fillStyle = 'rgba(255,240,200,.95)';
+          g.fillStyle = '#e0783f';
           const ax = ox + (this.px + pw / 2) * c, ay = oy - lidH - c * 0.22;
           g.beginPath(); g.moveTo(ax - 7, ay - 6); g.lineTo(ax + 7, ay - 6); g.lineTo(ax, ay + 3); g.closePath(); g.fill();
         }
@@ -403,6 +414,27 @@ export class Game {
       });
       g.globalAlpha = 1;
     }
+  }
+
+  // 햄스터 일꾼: 기우는 쪽 반대편에서 밀고, 상황에 따라 표정이 바뀐다
+  drawHamster(g, now, cx, floor, halfW, c, ang) {
+    const seg = this.anim?.segs[this.anim.i], tilting = this.anim && this.anim.segs.some(s => s.t === 'rot');
+    if (tilting) { const r = this.anim.segs.find(s => s.t === 'rot'); this.hamSide = r.b < 0 ? 1 : -1; } // 왼쪽으로 기울이려면 오른쪽에서 민다
+    const side = this.hamSide ?? (this.hamSide = 1);
+    const rest = (this.W - (this.level.w * c + c * 0.4)) / 2; // 상자가 서 있을 때 옆 자리
+    const hw = Math.max(46, Math.min(rest + 2, c * 1.75, 120));
+    const push = tilting && (ang !== 0 || seg?.t === 'rot');
+    const want = side * (halfW + hw * (push ? 0.47 : 0.5));
+    if (this.hamX == null || this.hamLv !== this.level) { this.hamX = want; this.hamLv = this.level; }
+    this.hamX += (want - this.hamX) * 0.35;
+    const run = Math.abs(want - this.hamX) > hw * 0.6;
+    const broke = this.st.broken != null && !this.anim;
+    const pose = broke ? 'surprised' : this.won ? 'cheer' : run || push ? (Math.floor(now / 150) % 2 ? 'push_a' : 'push_b')
+      : now < (this.pointT || 0) ? 'point' : this.stuck ? 'stuck' : !this.anim && this.pv.dropWhy ? 'surprised'
+      : now % 4300 < 140 ? 'idle_blink' : 'idle';
+    const hop = this.won ? Math.abs(Math.sin(now / 170)) * hw * 0.22 : run ? Math.abs(Math.sin(now / 70)) * 5 : 0;
+    g.fillStyle = 'rgba(120,70,25,.18)'; g.beginPath(); g.ellipse(cx + this.hamX, floor, hw * 0.42, hw * 0.07, 0, 0, 7); g.fill();
+    Art.hamster(g, pose, cx + this.hamX, floor + 2 - hop, hw, side < 0);
   }
 
   // ---------- 입력 ----------
@@ -461,8 +493,8 @@ function tri(g, x, y, d, s) { g.beginPath(); g.moveTo(x + d * s, y); g.lineTo(x 
 function drawGhost(g, cells, x0, y0, c, bad, now) {
   g.save();
   g.globalAlpha = 0.55 + Math.sin(now / 260) * 0.15;
-  g.fillStyle = bad ? 'rgba(229,72,77,.45)' : 'rgba(255,248,225,.42)';
-  g.strokeStyle = bad ? '#d63b41' : '#fff6dc'; g.lineWidth = Math.max(2, c * 0.05); g.setLineDash([c * 0.14, c * 0.1]);
+  g.fillStyle = bad ? 'rgba(255,74,64,.75)' : 'rgba(255,248,225,.42)';
+  g.strokeStyle = bad ? '#ffd9cf' : '#fff6dc'; g.lineWidth = Math.max(2, c * 0.05); g.setLineDash([c * 0.14, c * 0.1]);
   const has = (x, y) => cells.some(p => p[0] === x && p[1] === y);
   for (const [cx, cy] of cells) g.fillRect(x0 + cx * c, y0 + cy * c, c, c);
   g.beginPath();
@@ -514,6 +546,13 @@ function drawFace(g, t, x, y, c, { mood = 'idle', now = 1000, seed = 0 } = {}) {
 }
 
 export function drawPiece(g, t, cells, x0, y0, c, broken, mini, face) {
+  if (Art.body(g, t, cells, x0, y0, c)) {
+    if (mini) return;
+    if (broken) cracks(g, cells, x0, y0, c);
+    const [ax, ay] = faceAt(cells);
+    Art.face(g, t, x0 + ax * c, y0 + ay * c, c, broken ? { mood: 'broken' } : face);
+    return;
+  }
   const col = COL[t] || COL.box;
   const set = new Set(cells.map(([x, y]) => x + ',' + y));
   const has = (x, y) => set.has(x + ',' + y);
@@ -566,6 +605,16 @@ export function drawPiece(g, t, cells, x0, y0, c, broken, mini, face) {
       const x = x0 + cx * c, y = y0 + cy * c;
       g.beginPath(); g.moveTo(x + c * 0.15, y + c * 0.2); g.lineTo(x + c * 0.45, y + c * 0.5); g.lineTo(x + c * 0.3, y + c * 0.85);
       g.moveTo(x + c * 0.45, y + c * 0.5); g.lineTo(x + c * 0.85, y + c * 0.4); g.stroke();
+    }
+  }
+}
+function cracks(g, cells, x0, y0, c) {
+  for (const [col, lw] of [['rgba(20,90,120,.75)', c * 0.07], ['#fff', c * 0.035]]) {
+    g.strokeStyle = col; g.lineWidth = Math.max(1, lw); g.lineJoin = 'round';
+    for (const [cx, cy] of cells) {
+      const x = x0 + cx * c, y = y0 + cy * c;
+      g.beginPath(); g.moveTo(x + c * 0.1, y + c * 0.16); g.lineTo(x + c * 0.4, y + c * 0.3); g.lineTo(x + c * 0.3, y + c * 0.62); g.lineTo(x + c * 0.5, y + c * 0.92);
+      g.moveTo(x + c * 0.4, y + c * 0.3); g.lineTo(x + c * 0.72, y + c * 0.2); g.lineTo(x + c * 0.92, y + c * 0.36); g.stroke();
     }
   }
 }
