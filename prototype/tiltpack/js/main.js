@@ -1,11 +1,11 @@
-import { LEVELS, DAILY } from './levels.js?v=1222144906';
-import { Game, drawPiece } from './game.js?v=1222144906';
-import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222144906';
-import { Sound, Buzz } from './audio.js?v=1222144906';
-import { parseShape, dims, mirror } from './core.js?v=1222144906';
-import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1222144906';
-import { portrait } from './people.js?v=1222144906';
-import { ROOMS, furniture } from './house.js?v=1222144906';
+import { LEVELS, DAILY } from './levels.js?v=1222152453';
+import { Game, drawPiece } from './game.js?v=1222152453';
+import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222152453';
+import { Sound, Buzz } from './audio.js?v=1222152453';
+import { parseShape, dims, mirror } from './core.js?v=1222152453';
+import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1222152453';
+import { portrait } from './people.js?v=1222152453';
+import { ROOMS, furniture } from './house.js?v=1222152453';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -30,8 +30,8 @@ function applySettings() { Sound.set(save.set.sfx, save.set.music); Buzz.set(sav
 setLang(save.set.lang || detect()); applySettings();
 
 // ---------- 장과 짐 설명 ----------
-const CH = [ // 짐 그림, 배경, 배경에 입히는 색
-  ['box', 0], ['heavy', 1], ['glass', 2], ['soft', 3], ['wall', 4], ['balloon', 0, '#e9e0ff'], ['sticky', 1, '#e6f7d8'], ['ball', 3, '#ffe9dc'], ['box', 2, '#ffe7ef'], ['box', 5],
+const CH = [ // 짐 그림, 배경
+  ['box', 0], ['heavy', 1], ['glass', 2], ['soft', 3], ['wall', 4], ['balloon', 6], ['sticky', 7], ['ball', 8], ['box', 9], ['box', 5],
 ];
 const B = (ty, s, x, y) => ({ t: ty, s, x, y });
 const one = ty => ({ t: ty, s: '00' });
@@ -158,7 +158,7 @@ function story(ab, c, rest = []) {
   save.story[ab + c] = 1;
   if (ab === 'b') save.bonus += 5;
   store(); more = rest;
-  modal(`<div class="who">${portrait(c)}</div><h2>${ab === 'a' ? `${c + 1}. ${t('ch' + c)}` : t('moveDone')}</h2><p class="say">${t(ab + c)}</p>
+  modal(`<div class="who">${portrait(c, ab === 'a' ? 'ask' : 'thanks')}</div><h2>${ab === 'a' ? `${c + 1}. ${t('ch' + c)}` : t('moveDone')}</h2><p class="say">${t(ab + c)}</p>
     ${ab === 'b' ? `<p class="gift">★ ${t('gift', { n: 5 })}</p>` : ''}
     <div class="btns"><button class="btn main" data-a="${ab === 'b' ? (c < CH.length - 1 ? 'next' : 'menu') : rest.length ? 'more' : 'close'}">${t(ab === 'b' ? 'nextBtn' : 'ok')}</button></div>`);
   if (ab === 'b') { Sound.play('buy'); game.party(); }
@@ -195,7 +195,7 @@ async function runDemo(cv, d) {
 // ---------- 화면 전환과 배경 ----------
 function show(id) { for (const s of ['title', 'play', 'room']) $('#' + s).classList.toggle('off', s !== id); }
 // 그림 속 바닥선이 상자(가구) 바로 뒤에 오게 맞춘다
-const BG = { w: 1024, h: 1792, line: 0.67, x: [0, 0, 0, .5, .5, .3] };
+const BG = { w: 1024, h: 1792, line: 0.67, x: [0, 0, 0, .5, .5, .3, 0, 0, 1, 0] };
 function setBg(n, floorY, tint) {
   const e = $('#bg'), W = innerWidth, H = innerHeight, y = floorY ?? H * 0.67;
   const s = Math.max(W / BG.w, y / (BG.h * BG.line), (H - y) / (BG.h * (1 - BG.line)));
@@ -206,8 +206,8 @@ function setBg(n, floorY, tint) {
 }
 function fitBg() {
   if (!$('#play').classList.contains('off')) {
-    const L = game.layout(), [, n, tint] = CH[day != null ? day % CH.length : chOf(cur)];
-    setBg(n, $('#cv').getBoundingClientRect().top + L.cy + curLv.h * L.c / 2 - 14, tint);
+    const L = game.layout(), [, n] = CH[day != null ? day % CH.length : chOf(cur)];
+    setBg(n, $('#cv').getBoundingClientRect().top + L.cy + curLv.h * L.c / 2 - 14);
   } else if (!$('#room').classList.contains('off')) layRoom();
   else setBg(0);
 }
@@ -289,8 +289,8 @@ function layRoom() {
   const H = innerHeight, W = innerWidth, y = H * 0.56, rw = Math.min(W, 520, H * 0.72);
   setBg(0, y, ROOMS[room].tint);
   $$('#floor .fur').forEach(b => {
-    const f = ROOMS[room].items[+b.dataset.i], w = f.w * rw / 100, h = w * f.vb[1] / f.vb[0], u = rw / 100;
-    b.style.cssText = `width:${w}px;height:${h}px;left:${W / 2 + (f.x - 50) * u - w / 2}px;top:${y + f.y * u * 1.25 - h}px;z-index:${f.vb[1] <= 50 && f.y > 0 ? 1 : f.y < 0 ? 0 : 10 + f.y}`;
+    const f = ROOMS[room].items[+b.dataset.i], w = f.w * rw / 100, h = w / f.ratio, u = rw / 100;
+    b.style.cssText = `width:${w}px;height:${h}px;left:${W / 2 + (f.x - 50) * u - w / 2}px;top:${y + f.y * u * 1.25 - h}px;z-index:${f.rug ? 1 : f.y < 0 ? 0 : 10 + f.y}`;
   });
   const cv = $('#roomHam'), s = rw * 0.3;
   cv.style.width = cv.style.height = s + 'px'; cv.style.top = y + 34 * u100(rw) * 1.25 - s + 'px';

@@ -1,8 +1,8 @@
 // 캔버스 판: 상자 그리기, 애니메이션, 입력.
-import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1222144906';
-import * as Art from './art.js?v=1222144906';
-import { Sound, Buzz } from './audio.js?v=1222144906';
-import { t as tr, lang, FONT } from './i18n.js?v=1222144906';
+import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1222152453';
+import * as Art from './art.js?v=1222152453';
+import { Sound, Buzz } from './audio.js?v=1222152453';
+import { t as tr, lang, FONT } from './i18n.js?v=1222152453';
 
 const COL = {
   box: { f: '#d9a46a', d: '#b07c45', l: '#efc794' },
@@ -570,7 +570,10 @@ function drawFace(g, t, x, y, c, { mood = 'idle', now = 1000, seed = 0 } = {}) {
 }
 
 export function drawPiece(g, t, cells, x0, y0, c, broken, mini, face) {
-  if (Art.body(g, t, cells, x0, y0, c)) {
+  const has0 = (x, y) => cells.some(p => p[0] === x && p[1] === y);
+  if (t === 'balloon') knot(g, cells, has0, x0, y0, c); // 몸통 뒤에
+  if (t === 'sticky' && face?.fix) drips(g, cells, has0, x0, y0, c);
+  if (Art.body(g, t, cells, x0, y0, c, t === 'ball' ? (face?.turn || 0) * 2 : 0)) { // 공은 한 칸에 반 바퀴 → 멈추면 늘 줄무늬가 가로
     if (mini) return;
     if (broken) cracks(g, cells, x0, y0, c);
     const [ax, ay] = faceAt(cells);
@@ -665,16 +668,23 @@ function newLook(g, t, cells, has, x0, y0, c, col, face) {
   g.fillStyle = 'rgba(255,255,255,.8)';
   g.beginPath(); g.ellipse(x0 + (tl[0] + 0.27) * c, y0 + (tl[1] + 0.24) * c, c * 0.1, c * 0.055, -0.7, 0, 7); g.fill();
   g.beginPath(); g.arc(x0 + (tl[0] + 0.17) * c, y0 + (tl[1] + 0.38) * c, c * 0.028, 0, 7); g.fill();
-  if (t === 'balloon') { // 매듭과 끈
-    const low = cells.filter(p => !has(p[0], p[1] + 1)).reduce((a, p) => p[1] > a[1] ? p : a), x = x0 + (low[0] + 0.5) * c, y = y0 + (low[1] + 0.97) * c;
-    g.strokeStyle = '#8a6a4a'; g.lineWidth = Math.max(1, c * 0.03); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + c * 0.1, y + c * 0.1, x, y + c * 0.2); g.stroke();
-    g.fillStyle = col.d; g.beginPath(); g.moveTo(x, y - c * 0.07); g.lineTo(x + c * 0.09, y + c * 0.05); g.lineTo(x - c * 0.09, y + c * 0.05); g.closePath(); g.fill();
-  } else { // 젤리 거품, 붙은 뒤에는 가장자리로 흘러내린 자국
+  if (t === 'sticky') { // 젤리 거품
     g.fillStyle = 'rgba(255,255,255,.35)';
     for (const [cx, cy] of cells) { g.beginPath(); g.arc(x0 + (cx + 0.8) * c, y0 + (cy + 0.74) * c, c * 0.05, 0, 7); g.arc(x0 + (cx + 0.2) * c, y0 + (cy + 0.82) * c, c * 0.032, 0, 7); g.fill(); }
-    if (face?.fix) { g.fillStyle = col.d; for (const [cx, cy] of cells) { const X = x0 + cx * c, Y = y0 + cy * c;
-      if (!has(cx, cy + 1)) for (const k of [0.25, 0.55, 0.8]) { g.beginPath(); g.ellipse(X + k * c, Y + c * 0.97, c * 0.09, c * 0.05, 0, 0, 7); g.fill(); }
-      if (!has(cx - 1, cy)) for (const k of [0.35, 0.7]) { g.beginPath(); g.ellipse(X + c * 0.03, Y + k * c, c * 0.05, c * 0.09, 0, 0, 7); g.fill(); }
-      if (!has(cx + 1, cy)) for (const k of [0.35, 0.7]) { g.beginPath(); g.ellipse(X + c * 0.97, Y + k * c, c * 0.05, c * 0.09, 0, 0, 7); g.fill(); } } }
   }
+}
+// 풍선 매듭과 끈: 짐이 돌아가도 늘 아래쪽
+function knot(g, cells, has, x0, y0, c) {
+  const low = cells.filter(p => !has(p[0], p[1] + 1)).reduce((a, p) => p[1] > a[1] ? p : a), x = x0 + (low[0] + 0.5) * c, y = y0 + (low[1] + 0.99) * c;
+  g.strokeStyle = '#8a6a4a'; g.lineWidth = Math.max(1, c * 0.03); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + c * 0.1, y + c * 0.1, x, y + c * 0.2); g.stroke();
+  g.fillStyle = '#5b0c96'; g.beginPath(); g.moveTo(x, y - c * 0.07); g.lineTo(x + c * 0.1, y + c * 0.06); g.lineTo(x - c * 0.1, y + c * 0.06); g.closePath(); g.fill();
+}
+// 붙은 젤리가 벽과 옆 짐에 남기는 자국
+function drips(g, cells, has, x0, y0, c) {
+  g.fillStyle = '#4f9d0a';
+  const o = (x, y, a, b) => { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };
+  for (const [cx, cy] of cells) { const X = x0 + cx * c, Y = y0 + cy * c;
+    if (!has(cx, cy + 1)) for (const k of [0.25, 0.55, 0.8]) o(X + k * c, Y + c * 0.97, c * 0.1, c * 0.06);
+    if (!has(cx - 1, cy)) for (const k of [0.35, 0.7]) o(X + c * 0.03, Y + k * c, c * 0.06, c * 0.1);
+    if (!has(cx + 1, cy)) for (const k of [0.35, 0.7]) o(X + c * 0.97, Y + k * c, c * 0.06, c * 0.1); }
 }

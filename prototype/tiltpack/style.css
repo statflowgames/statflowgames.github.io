@@ -134,7 +134,7 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 .tile small { font-size: 13px; color: #b0700f; }
 .tile.new::after { content: ''; position: absolute; right: -3px; top: -3px; width: 14px; height: 14px; border-radius: 50%; background: #e8574c; border: 2px solid #fff; }
 .ch { display: flex; align-items: center; gap: 10px; width: 100%; margin: 7px 0; padding: 7px 12px 7px 8px; border-radius: 18px; background: rgba(255,248,236,.9); box-shadow: 0 2px 0 #e2cfb2; text-align: left; }
-.ch > svg { width: 44px; height: 44px; flex: none; }
+.ch > img { width: 46px; height: 46px; flex: none; }
 .ch span { flex: 1; min-width: 0; }
 .ch b { display: block; font-weight: normal; font-size: 18px; color: #6b3f1f; }
 .ch small { font-size: 13px; color: #b0700f; }
@@ -149,8 +149,8 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 #wallet { padding: 8px 14px; border-radius: 16px; background: var(--card); font-size: 19px; color: #c98305; white-space: nowrap; }
 #floor { position: absolute; inset: 0; } /* fixed 면 햄스터와 겹침 순서를 못 섞는다 */
 .fur { position: absolute; padding: 0; background: none; }
-.fur svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 3px 2px rgba(90,50,20,.18)); }
-.fur.ghost svg { opacity: .3; filter: grayscale(1) brightness(1.15); }
+.fur img { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 3px 2px rgba(90,50,20,.18)); }
+.fur.ghost img { opacity: .3; filter: grayscale(1) brightness(1.15); }
 .fur em { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-style: normal; font-size: 16px; padding: 5px 11px; border-radius: 14px; background: rgba(255,250,240,.95); color: #a08a72; white-space: nowrap; box-shadow: 0 2px 0 #dcc5a4; }
 .fur em.can { background: var(--accent); color: #fff; box-shadow: 0 2px 0 #b4572a; }
 .fur.pop { animation: furpop .5s cubic-bezier(.3,1.7,.5,1); } .fur.wig { animation: wig .4s; }
@@ -163,7 +163,7 @@ section { position: absolute; inset: env(safe-area-inset-top) 0 env(safe-area-in
 #tabs .on { background: #ffd9a8; }
 
 /* ---------- 이야기·설정 ---------- */
-.who svg { width: 130px; height: 130px; }
+.who img { width: 170px; height: 170px; display: block; margin: 0 auto; }
 .say { padding: 12px 14px; border-radius: 16px; background: #fdeccb; color: #6b4a33 !important; }
 .gift, .streak { color: #c98305 !important; }
 .set { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 6px 14px; margin-bottom: 8px; border-radius: 14px; background: #fdeccb; font-size: 18px; }
@@ -180,3 +180,4 @@ figcaption { overflow-wrap: anywhere; min-width: 0; } figure { min-width: 0; }
 :lang(ja) figcaption, :lang(zh) figcaption { word-break: normal; }
 .card h2, figcaption, .card p { text-wrap: balance; }
 #tabs { justify-content: center; } #tabs button { max-width: 130px; }
+img { -webkit-user-drag: none; user-select: none; }
