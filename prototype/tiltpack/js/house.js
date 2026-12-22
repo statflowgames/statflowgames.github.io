@@ -1,7 +1,7 @@
 // 우리 집 꾸미기: 방 4칸 × 가구 6개
 // 자리: x = 방 너비 100 기준 가운데, y = 벽과 바닥이 만나는 선 기준(음수 = 벽, 양수 = 바닥 앞쪽)으로 가구의 아래 끝, w = 너비
-import { RATIO } from './house-map.js?v=1222152453';
-import { picUrl } from './art.js?v=1222152453';
+import { RATIO } from './house-map.js?v=1222155210';
+import { picUrl } from './art.js?v=1222155210';
 const it = (pic, cost, x, y, w) => ({ pic, cost, x, y, w, ratio: RATIO[pic], rug: /rug/.test(pic) });
 export const ROOMS = [
   { tint: '#ffffff', items: [

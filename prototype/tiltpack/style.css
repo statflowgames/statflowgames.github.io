@@ -181,3 +181,4 @@ figcaption { overflow-wrap: anywhere; min-width: 0; } figure { min-width: 0; }
 .card h2, figcaption, .card p { text-wrap: balance; }
 #tabs { justify-content: center; } #tabs button { max-width: 130px; }
 img { -webkit-user-drag: none; user-select: none; }
+:lang(ko) .card p, :lang(ko) .card h2, :lang(ko) #roomTip, :lang(ko) .tile b { word-break: keep-all; } /* 한국어는 단어 중간에서 끊지 않는다 */

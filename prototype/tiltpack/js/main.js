@@ -1,11 +1,11 @@
-import { LEVELS, DAILY } from './levels.js?v=1222152453';
-import { Game, drawPiece } from './game.js?v=1222152453';
-import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222152453';
-import { Sound, Buzz } from './audio.js?v=1222152453';
-import { parseShape, dims, mirror } from './core.js?v=1222152453';
-import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1222152453';
-import { portrait } from './people.js?v=1222152453';
-import { ROOMS, furniture } from './house.js?v=1222152453';
+import { LEVELS, DAILY } from './levels.js?v=1222155210';
+import { Game, drawPiece } from './game.js?v=1222155210';
+import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222155210';
+import { Sound, Buzz } from './audio.js?v=1222155210';
+import { parseShape, dims, mirror } from './core.js?v=1222155210';
+import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1222155210';
+import { portrait } from './people.js?v=1222155210';
+import { ROOMS, furniture } from './house.js?v=1222155210';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));
