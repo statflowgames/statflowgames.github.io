@@ -1,6 +1,6 @@
 // 판 만들기: 상자를 꾸미고, 풀리는지 확인하고, 링크로 보낸다
-import { solve, rotationsOf, dims } from './core.js?v=1223225540';
-import { icon } from './icons.js?v=1223225540';
+import { solve, rotationsOf, dims } from './core.js?v=1223225840';
+import { icon } from './icons.js?v=1223225840';
 const TY = { b: 'box', h: 'heavy', g: 'glass', s: 'soft', o: 'balloon', j: 'sticky', r: 'ball', c: 'cat', k: 'key', u: 'basket' };
 const SH = { 1: '00', 2: '00 10', 3: '00 10 20', L: '00 01 11' };
 const tk = t => Object.keys(TY).find(k => TY[k] === t), sk = s => Object.keys(SH).find(k => SH[k] === s);

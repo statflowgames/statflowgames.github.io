@@ -1,15 +1,15 @@
-import { LEVELS, DAILY } from './levels.js?v=1223225540';
-import { Game, drawPiece } from './game.js?v=1223225540';
-import { artReady, bgUrl, hamster, sprite, hatIcon } from './art.js?v=1223225540';
-import { Sound, Buzz } from './audio.js?v=1223225540';
-import { parseShape, dims, mirror, solve } from './core.js?v=1223225540';
-import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1223225540';
-import { portrait } from './people.js?v=1223225540';
-import { ROOMS, furniture } from './house.js?v=1223225540';
-import { icon } from './icons.js?v=1223225540';
-import { makeRun } from './run.js?v=1223225540';
-import { makeAlbum } from './album.js?v=1223225540';
-import { makeMaker, decode } from './maker.js?v=1223225540';
+import { LEVELS, DAILY } from './levels.js?v=1223225840';
+import { Game, drawPiece } from './game.js?v=1223225840';
+import { artReady, bgUrl, hamster, sprite, hatIcon } from './art.js?v=1223225840';
+import { Sound, Buzz } from './audio.js?v=1223225840';
+import { parseShape, dims, mirror, solve } from './core.js?v=1223225840';
+import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1223225840';
+import { portrait } from './people.js?v=1223225840';
+import { ROOMS, furniture } from './house.js?v=1223225840';
+import { icon } from './icons.js?v=1223225840';
+import { makeRun } from './run.js?v=1223225840';
+import { makeAlbum } from './album.js?v=1223225840';
+import { makeMaker, decode } from './maker.js?v=1223225840';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));

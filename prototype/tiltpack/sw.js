@@ -14,7 +14,7 @@ self.addEventListener('fetch', e => {
     const c = await caches.open(V), key = fixed ? e.request : u.origin + u.pathname;
     if (fixed) { const hit = await c.match(key); if (hit) return hit; }
     try {
-      const r = await fetch(e.request);
+      const r = await fetch(fixed ? e.request : new Request(u.href, { cache: 'no-cache' })); // 새 버전이 있는지 늘 물어본다
       if (r.ok || r.type === 'opaque') {
         await c.put(key, r.clone());
         if (mine && fixed) for (const k of await c.keys()) { const q = new URL(k.url); if (q.pathname === u.pathname && q.search !== u.search) await c.delete(k); } // 옛 버전 정리

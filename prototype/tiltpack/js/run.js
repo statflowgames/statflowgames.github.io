@@ -1,6 +1,6 @@
 // 끝없는 이사 화면: 힘·채움 막대, 보내기, 도구 고르기, 결과. 규칙은 endless.js
-import * as E from './endless.js?v=1223225540';
-import { icon } from './icons.js?v=1223225540';
+import * as E from './endless.js?v=1223225840';
+import { icon } from './icons.js?v=1223225840';
 
 const DAYGIFT = 3; // 오늘의 도전을 처음 끝내면 받는 별
 export function makeRun(app) {

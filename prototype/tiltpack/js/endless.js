@@ -1,6 +1,6 @@
 // 끝없는 이사 — 규칙만(화면 없음). 짐이 끝없이 나오고, 언제 상자를 닫아 보낼지 직접 정한다.
 // 기울일 때마다 힘 1. 꽉 채워 보낼수록 힘이 많이 돌아온다. 세 상자마다 도구 셋 중 하나를 고른다.
-import { initState, clone, apply, actions, rotationsOf, dims } from './core.js?v=1223225540';
+import { initState, clone, apply, actions, rotationsOf, dims } from './core.js?v=1223225840';
 
 const SHAPES = [['00', 2], ['00 10', 5], ['00 10 20', 3], ['00 01 11', 3.4]];
 const NEW = ['heavy', 'glass', 'balloon', 'cat', 'ball', 'sticky', 'basket']; // 두 상자마다 하나씩 등장(순서는 매번 다름)

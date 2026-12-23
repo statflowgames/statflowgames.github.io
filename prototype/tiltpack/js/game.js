@@ -1,8 +1,8 @@
 // 캔버스 판: 상자 그리기, 애니메이션, 입력.
-import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1223225540';
-import * as Art from './art.js?v=1223225540';
-import { Sound, Buzz } from './audio.js?v=1223225540';
-import { t as tr, lang, FONT } from './i18n.js?v=1223225540';
+import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1223225840';
+import * as Art from './art.js?v=1223225840';
+import { Sound, Buzz } from './audio.js?v=1223225840';
+import { t as tr, lang, FONT } from './i18n.js?v=1223225840';
 
 const COL = {
   box: { f: '#d9a46a', d: '#b07c45', l: '#efc794' },
