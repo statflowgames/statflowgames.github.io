@@ -1,6 +1,6 @@
 // 끝없는 이사 — 규칙만(화면 없음). 짐이 끝없이 나오고, 언제 상자를 닫아 보낼지 직접 정한다.
 // 기울일 때마다 힘 1. 꽉 채워 보낼수록 힘이 많이 돌아온다. 세 상자마다 도구 셋 중 하나를 고른다.
-import { initState, clone, apply, actions, rotationsOf, dims } from './core.js?v=1223225309';
+import { initState, clone, apply, actions, rotationsOf, dims } from './core.js?v=1223225540';
 
 const SHAPES = [['00', 2], ['00 10', 5], ['00 10 20', 3], ['00 01 11', 3.4]];
 const NEW = ['heavy', 'glass', 'balloon', 'cat', 'ball', 'sticky', 'basket']; // 두 상자마다 하나씩 등장(순서는 매번 다름)
@@ -10,33 +10,44 @@ export const TOOLS = { // 도구: 최대 몇 번 고를 수 있나
 };
 export const START = 10, NEED = 0.6, LOSS = 3;
 
-export function newRun(R = Math.random) {
-  const order = NEW.slice(); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  const run = { R, order, no: 0, sent: 0, score: 0, energy: START, max: 15, combo: 0, undo: 3, skip: 1, tool: {}, perfect: 0, over: false, types: ['box'] };
+// 오늘의 도전: 날마다 규칙 하나가 바뀐다. who = 소개하는 손님, t = 처음부터 나오는 짐
+export const MODS = {
+  cats: { who: 10, t: 'cat', w: 5 }, gold: { who: 11, gold: 0.3 }, glass: { who: 2, t: 'glass', w: 5, brk: 2, mult: 1.5, gain: 1, energy: 14 }, big: { who: 1, big: 1, gain: 3, energy: 15 },
+  float: { who: 5, t: 'balloon', w: 3, gain: 1, energy: 13 }, narrow: { who: 7, ew: 1, mult: 1.5, gain: 2, need: 0.12 }, rush: { who: 13, energy: 5, mult: 2 },
+};
+export const modOf = day => Object.keys(MODS)[((day % 7) + 7) % 7];
+// 씨앗이 있는 난수: 같은 날은 모두 같은 짐이 나온다(상태를 run.s 에 두어 이어하기도 된다)
+export const seeded = run => () => { run.s = (run.s + 0x6D2B79F5) >>> 0; let x = run.s; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+export function dayRun(day) { const seed = { s: Math.imul(day + 77, 2654435761) >>> 0 }, run = newRun(seeded(seed), modOf(day)); run.s = seed.s; run.day = day; run.R = seeded(run); return run; }
+
+export function newRun(R = Math.random, mod = null) {
+  const M = MODS[mod] || {};
+  const order = NEW.filter(k => k !== M.t); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const run = { R, order, no: 0, sent: 0, score: 0, energy: M.energy || START, max: 15, mod, combo: 0, undo: 3, skip: 1, tool: {}, perfect: 0, over: false, types: M.t ? ['box', M.t] : ['box'], base: M.t ? 2 : 1 };
   nextBox(run); return run;
 }
 const has = (run, k) => run.tool[k] || 0;
 const rint = (R, a, b) => a + Math.floor(R() * (b - a + 1));
 function wpick(R, list) { let r = R() * list.reduce((a, b) => a + b[1], 0); for (const [v, w] of list) if ((r -= w) < 0) return v; return list[0][0]; }
 
-export function makeItem(run) { const it = rawItem(run); if (run.no > 1 && run.R() < 0.08) it.gold = 1; return it; } // 가끔 황금 짐
+export function makeItem(run) { const it = rawItem(run); if ((run.no > 1 || MODS[run.mod]?.gold) && run.R() < (MODS[run.mod]?.gold || 0.08)) it.gold = 1; return it; } // 가끔 황금 짐
 function rawItem(run) {
   const { R } = run, lv = run.lv, last = lv.items[lv.items.length - 1];
-  const pool = run.types.map(t => [t, WEIGHT[t] * (last && last.t === t && t !== 'box' ? 0.35 : 1)]);
+  const pool = run.types.map(t => [t, (MODS[run.mod]?.t === t ? MODS[run.mod].w : WEIGHT[t]) * (last && last.t === t && t !== 'box' ? 0.35 : 1)]);
   const t = wpick(R, pool);
   const s = t === 'ball' || t === 'basket' ? '00' : wpick(R, SHAPES.map(([s, w], i) => [s, i === 0 ? w * (1 + 1.5 * has(run, 'small')) : w]));
   return rotationsOf(s).some(r => dims(r.cells)[0] <= lv.ew && dims(r.cells)[1] <= lv.h - 1) ? { t, s } : { t, s: '00 10' };
 }
 export function nextBox(run) {
   const { R } = run, n = run.no++;
-  const big = n < 2 ? 0 : n < 6 ? 1 : 2;
-  const w = rint(R, 3, 3 + Math.min(2, big)), h = rint(R, big ? 3 : 4, 4 + (big > 1 ? 1 : 0));
-  const ew = Math.min(w, (n > 5 && R() < 0.3 ? 1 : 2) + has(run, 'door')), ex = Math.floor(R() * (w - ew + 1));
+  const M = MODS[run.mod] || {}, big = n < 2 ? 0 : n < 6 ? 1 : 2;
+  const w = M.big ? 5 : rint(R, 3, 3 + Math.min(2, big)), h = M.big ? rint(R, 4, 5) : rint(R, big ? 3 : 4, 4 + (big > 1 ? 1 : 0));
+  const ew = Math.min(w, (M.ew || (n > 5 && R() < 0.3 ? 1 : 2)) + has(run, 'door')), ex = Math.floor(R() * (w - ew + 1));
   const walls = []; if (n > 3 && R() < 0.35) walls.push(`${Math.floor(R() * w)}${rint(R, 1, h - 1)}`);
-  const know = 1 + Math.min(NEW.length, Math.floor(n / 2));
-  run.fresh = know > run.types.length ? run.order[know - 2] : null;
+  const know = run.base + Math.min(run.order.length, Math.floor(n / 2));
+  run.fresh = know > run.types.length ? run.order[know - run.base - 1] : null;
   if (run.fresh) run.types.push(run.fresh);
-  run.lv = { w, h, ex, ew, walls, items: [], endless: true, brk: 3 + has(run, 'wrap'), show: 3 + has(run, 'eye') * 2 };
+  run.lv = { w, h, ex, ew, walls, items: [], endless: true, brk: (M.brk || 3) + has(run, 'wrap'), show: 3 + has(run, 'eye') * 2 };
   if (run.fresh) run.lv.items.push({ t: run.fresh, s: run.fresh === 'ball' || run.fresh === 'basket' ? '00' : '00 10' }); // 새 짐은 바로 만난다
   feed(run, 0); run.ask = n >= 2 && R() < 0.5 ? makeAsk(run) : null; return run.lv;
 }
@@ -62,11 +73,11 @@ export function feed(run, next) { while (run.lv.items.length < next + 9) run.lv.
 
 export function fill(st) { const { w, h, walls = [] } = st.lv; return Math.min(1, st.placed.reduce((a, p) => a + p.cells.length, 0) / (w * h - walls.length)); }
 // 닫을 수 있는 최소 채움: 세 상자마다 조금씩 올라간다
-export const need = run => Math.min(0.85, NEED + Math.floor(run.sent / 3) * 0.03) - (has(run, 'early') ? 0.1 : 0);
+export const need = run => Math.min(0.85, NEED + Math.floor(run.sent / 3) * 0.03) - (has(run, 'early') ? 0.1 : 0) - (MODS[run.mod]?.need || 0);
 export const power = (run, st) => run.energy - Math.max(0, st.tilts - has(run, 'free')); // 지금 남은 힘
 export const isPerfect = (run, f) => f >= (has(run, 'tape') ? 0.9 : 0.999);
 export function gain(run, f) { // 보내면 돌아오는 힘. 상자를 많이 보낼수록 조금씩 줄어든다
-  const g = isPerfect(run, f) ? 7 : f >= 0.88 ? 5 : f >= 0.74 ? 3 : 2;
+  const g = (isPerfect(run, f) ? 7 : f >= 0.88 ? 5 : f >= 0.74 ? 3 : 2) + (MODS[run.mod]?.gain || 0);
   return Math.max(isPerfect(run, f) ? 1 : run.sent < 18 ? 1 : 0, g - Math.floor(run.sent / 5));
 }
 export function send(run, st) { // 상자 보내기
@@ -74,7 +85,7 @@ export function send(run, st) { // 상자 보내기
   run.combo = f >= 0.8 ? run.combo + 1 : 0;
   const mult = 1 + Math.min(10, Math.max(0, run.combo - 1)) * 0.2;
   let pts = cells * 10 + Math.round(f * 100); if (perfect) pts += 100 * (1 + has(run, 'gold')); pts = Math.round(pts * mult);
-  const gd = golds(run, st), asked = !!run.ask && askState(run, st)[1]; pts += gd * 60 + (asked ? 150 : 0);
+  const gd = golds(run, st), asked = !!run.ask && askState(run, st)[1]; pts += gd * 60 + (asked ? 150 : 0); pts = Math.round(pts * (MODS[run.mod]?.mult || 1));
   const g = gain(run, f) + gd + (asked ? ASK : 0), before = power(run, st);
   run.energy = Math.min(run.max, before + g); run.score += pts; run.sent++; if (perfect) run.perfect++;
   const r = { f, perfect, pts, gain: run.energy - before, combo: run.combo, asked, gold: gd, pick: run.sent % 3 === 0 };

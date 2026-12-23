@@ -1,15 +1,15 @@
-import { LEVELS, DAILY } from './levels.js?v=1223225309';
-import { Game, drawPiece } from './game.js?v=1223225309';
-import { artReady, bgUrl, hamster, sprite, hatIcon } from './art.js?v=1223225309';
-import { Sound, Buzz } from './audio.js?v=1223225309';
-import { parseShape, dims, mirror, solve } from './core.js?v=1223225309';
-import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1223225309';
-import { portrait } from './people.js?v=1223225309';
-import { ROOMS, furniture } from './house.js?v=1223225309';
-import { icon } from './icons.js?v=1223225309';
-import { makeRun } from './run.js?v=1223225309';
-import { makeAlbum } from './album.js?v=1223225309';
-import { makeMaker, decode } from './maker.js?v=1223225309';
+import { LEVELS, DAILY } from './levels.js?v=1223225540';
+import { Game, drawPiece } from './game.js?v=1223225540';
+import { artReady, bgUrl, hamster, sprite, hatIcon } from './art.js?v=1223225540';
+import { Sound, Buzz } from './audio.js?v=1223225540';
+import { parseShape, dims, mirror, solve } from './core.js?v=1223225540';
+import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1223225540';
+import { portrait } from './people.js?v=1223225540';
+import { ROOMS, furniture } from './house.js?v=1223225540';
+import { icon } from './icons.js?v=1223225540';
+import { makeRun } from './run.js?v=1223225540';
+import { makeAlbum } from './album.js?v=1223225540';
+import { makeMaker, decode } from './maker.js?v=1223225540';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -137,7 +137,7 @@ function winDaily(st, info) {
   drawHam($('#layer .ham'), 'cheer');
 }
 
-const app = { $, $$, t, game, save, store, modal: h => modal(h), toast: m => toast(m), Sound, Buzz, drawHam: (c, p) => drawHam(c, p), portrait, showKind: k => showKind(k), openBox: (lv, a) => open(lv, a, ''), setBox: lv => { curLv = lv; legend(lv); fitBg(); }, goal: (k, n) => album.goal(k, n), dayNo: () => dayNo(), wallet: () => wallet(), show: id => { show(id); fitBg(); }, onHat: () => { hamDrawn = ''; },
+const app = { $, $$, t, game, save, store, modal: h => modal(h), toast: m => toast(m), Sound, Buzz, drawHam: (c, p) => drawHam(c, p), portrait, showKind: k => showKind(k), openBox: (lv, a) => open(lv, a, ''), setBox: lv => { curLv = lv; legend(lv); fitBg(); }, goal: (k, n) => album.goal(k, n), beginRun: d => startRun(d), dayNo: () => dayNo(), wallet: () => wallet(), show: id => { show(id); fitBg(); }, onHat: () => { hamDrawn = ''; },
   drawIcon: (c, k, n) => drawIcon(c, k, n), drawPieceOn: (c, it) => drawPieceOn(c, it), playMy: (lv, code, mine) => playMy(lv, code, mine) };
 const album = makeAlbum(app), run = makeRun(app), maker = makeMaker(app);
 let undone = false, hamDrawn = '';
@@ -166,7 +166,7 @@ function refresh() {
 
 function playMy(lv, code, mine) { run.leave(); day = null; my = { code, mine }; open(lv, t(mine ? 'myBox' : 'fromFriend'), ''); }
 function start(i) { run.leave(); my = null; cur = i; day = null; open(LEVELS[i], name(i), t('ch' + chOf(i))); }
-function startRun() { my = null; day = null; run.start(); }
+function startRun(today) { my = null; day = null; run.start(today === true); }
 function resumeMid() { // 하던 자리에서 이어하기
   const m = save.mid; if (!m) return false;
   try {
@@ -280,7 +280,7 @@ function buildHome() {
   const m = save.mid, mine = m && m.k === 'lv' && unlocked(m.i) ? m.i : null; // 하던 판이 있으면 그 자리부터
   $('#bGo').innerHTML = `${icon('play', 22)} ${t('cont')} <small>${name(mine ?? n)}</small>`; $('#bGo').onclick = () => { tap(); if (mine == null || !resumeMid()) start(n); };
   const B = save.run; $('#bRun').innerHTML = `<i>${icon('truck', 40)}</i><b>${t('run')}</b><small>${m?.k === 'run' ? t('resume') : B?.best ? t('bestN') + ' ' + B.best.toLocaleString('en-US') : t('runTag')}</small>`;
-  $('#bRun').classList.toggle('new', !B);
+  $('#bRun').classList.toggle('new', !B || save.dayRun?.d !== dayNo());
   $('#bDaily').innerHTML = `<i>${icon('box', 34)}</i><b>${t('daily')}</b><small>${done ? '✓ ' + t('doneToday') : streak() ? icon('fire', 15) + t('streak', { n: streak() }) : '★ +3'}</small>`;
   $('#bDaily').classList.toggle('new', !done);
   $('#bRoom').innerHTML = `<i>${icon('house', 34)}</i><b>${t('house')}</b><small>★ ${wallet()}</small>`;
@@ -435,7 +435,7 @@ $('#bMkBack').onclick = () => { tap(); home(); };
 $('#bHat').onclick = () => { tap(); album.closet(); };
 $('#bSkip').onclick = () => run.skip();
 $('#bSend').onclick = () => { Sound.unlock(); run.send(); };
-$('#bRun').onclick = () => { tap(); if (save.mid?.k === 'run') resumeMid(); else startRun(); };
+$('#bRun').onclick = () => { tap(); if (save.mid?.k === 'run') resumeMid(); else run.menu(); };
 $('#bReset').onclick = () => game.restart();
 $('#bHint').onclick = () => {
   tap();

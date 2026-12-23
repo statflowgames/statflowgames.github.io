@@ -1,16 +1,24 @@
 // 끝없는 이사 화면: 힘·채움 막대, 보내기, 도구 고르기, 결과. 규칙은 endless.js
-import * as E from './endless.js?v=1223225309';
-import { icon } from './icons.js?v=1223225309';
+import * as E from './endless.js?v=1223225540';
+import { icon } from './icons.js?v=1223225540';
 
+const DAYGIFT = 3; // 오늘의 도전을 처음 끝내면 받는 별
 export function makeRun(app) {
   const { $, t, game, save, store, modal, toast, Sound, Buzz } = app;
   let run = null, busy = false, arm = 0, shown = 0;
   const best = () => save.run ||= { best: 0, sent: 0, plays: 0, perfect: 0, total: 0 };
   const num = n => n.toLocaleString('en-US');
 
-  function start() { run = E.newRun(); best().plays++; busy = false; shown = 0; enter(); if (!save.seen.run) guide(); }
+  function menu() { // 마음대로 이사 / 오늘의 도전
+    if (!save.seen.run) { start(); return; }
+    const d = app.dayNo(), m = E.modOf(d), D = save.dayRun?.d === d ? save.dayRun : null;
+    modal(`<h2>${t('run')}</h2><div class="tools"><button data-r="free">${icon('truck', 50)}<span><b>${t('freeRun')}</b><small>${best().best ? `${t('bestN')} ${num(best().best)}` : t('runTag')}</small></span></button>
+      <button data-r="day" class="today">${app.portrait(E.MODS[m].who)}<span><i>${t('modToday')}</i><b>${t('M_' + m)}</b><small>${t('m_' + m)}</small><small class="tb">${D ? `${icon('trophy', 16)} ${t('todayBest')} ${num(D.best)}` : `★ +${DAYGIFT}`}</small></span></button></div><div class="btns"><button class="btn" data-a="close">${t('later')}</button></div>`);
+    app.$$('#layer [data-r]').forEach(b => { b.onclick = () => { $('#layer').classList.add('off'); app.beginRun(b.dataset.r === 'day'); }; });
+  }
+  function start(day) { run = day ? E.dayRun(app.dayNo()) : E.newRun(); best().plays++; busy = false; shown = 0; enter(); if (!save.seen.run) guide(); else if (day) { const k = E.MODS[run.mod].t; if (k && !save.seen[k]) app.showKind(k); else game.pop(t('M_' + run.mod), game.W / 2, game.H * 0.3, '#fff3c4', 28); } }
   function resume(m) { // 하던 이사 이어하기
-    run = { ...m.run, R: Math.random }; busy = false; shown = run.score; enter(m.g); if (run.wait) { run.wait = false; pick(); }
+    run = { base: 1, ...m.run }; run.R = run.mod ? E.seeded(run) : Math.random; busy = false; shown = run.score; enter(m.g); if (run.wait) { run.wait = false; pick(); }
   }
   function enter(g) { app.openBox(run.lv, ''); if (g) game.restore(g); draw(); }
   const title = () => { $('#lvTitle b').innerHTML = `${icon('truck', 24)} ${run.sent}`; $('#lvTitle span').textContent = `${num(shown)}`; };
@@ -85,15 +93,34 @@ export function makeRun(app) {
   const toolRow = () => {};
   function finish() {
     if (!run) return;
-    const r = run, B = best(), rec = r.score > B.best, st = E.starsFor(r); run = null; busy = false; save.mid = null;
-    B.best = Math.max(B.best, r.score); B.sent = Math.max(B.sent, r.sent); B.total += r.sent; B.perfect += r.perfect; save.bonus += st; store(); app.goal('run');
+    const r = run, B = best(), today = r.mod && r.day === app.dayNo(); let st = E.starsFor(r), D = null, rec;
+    run = null; busy = false; save.mid = null;
+    if (r.mod) { // 도전은 그날의 최고 점수로 따로 센다
+      if (today && save.dayRun?.d !== r.day) { save.dayRun = { d: r.day, best: 0 }; st += DAYGIFT; }
+      D = today ? save.dayRun : { best: r.score }; rec = r.score > D.best; D.best = Math.max(D.best, r.score);
+    } else { rec = r.score > B.best; B.best = Math.max(B.best, r.score); } B.sent = Math.max(B.sent, r.sent); B.total += r.sent; B.perfect += r.perfect; save.bonus += st; store(); app.goal('run');
     Sound.play(rec ? 'win' : 'over'); if (rec) game.party();
-    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${rec ? t('newBest') : t('runOver')}</h2><div class="bigscore">${num(r.score)}</div>
-      <div class="facts"><span>${icon('truck', 26)}<b>${r.sent}</b><small>${t('sentN')}</small></span><span>${icon('gold', 26)}<b>${r.perfect}</b><small>${t('perfectN')}</small></span><span>${icon('trophy', 26)}<b>${num(B.best)}</b><small>${t('bestN')}</small></span></div>
+    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${rec ? t('newBest') : t('runOver')}</h2>${r.mod ? `<p class="modname">${t('modToday')} · ${t('M_' + r.mod)}</p>` : ''}<div class="bigscore">${num(r.score)}</div>
+      <div class="facts"><span>${icon('truck', 26)}<b>${r.sent}</b><small>${t('sentN')}</small></span><span>${icon('gold', 26)}<b>${r.perfect}</b><small>${t('perfectN')}</small></span><span>${icon('trophy', 26)}<b>${num(D ? D.best : B.best)}</b><small>${t(D ? 'todayBest' : 'bestN')}</small></span></div>
       ${Object.keys(r.tool).length ? `<div class="had">${Object.entries(r.tool).map(([k, n]) => icon(k, 26) + (n > 1 ? `<small>×${n}</small>` : '')).join('')}</div>` : ''}
       ${st ? `<p class="gift">★ ${t('gift', { n: st })}</p>` : ''}
-      <div class="btns"><button class="btn" data-a="menu">${t('list')}</button><button class="btn main" data-a="run">${t('again')}</button></div>`);
+      <div class="btns"><button class="btn" data-a="menu">${t('list')}</button><button class="btn" id="brag">${icon('share', 20)} ${t('brag')}</button><button class="btn main" id="reRun">${t('again')}</button></div>`);
+    $('#reRun').onclick = () => { $('#layer').classList.add('off'); app.beginRun(!!today); }; $('#brag').onclick = () => brag(r);
     app.drawHam($('#layer .ham'), rec ? 'cheer' : 'carry');
+  }
+  async function brag(r) { // 점수 카드를 그림으로 보낸다. 그림을 못 보내는 기기는 글과 주소만
+    const W = 900, c = Object.assign(document.createElement('canvas'), { width: W, height: W }), g = c.getContext('2d'), h = Object.assign(document.createElement('canvas'), { width: 470, height: 470 });
+    const F = getComputedStyle(document.body).fontFamily, line = (s, y, px, col) => { g.fillStyle = col; do g.font = `${px}px ${F}`; while (g.measureText(s).width > W - 110 && (px -= 4) > 20); g.fillText(s, W / 2, y); };
+    g.fillStyle = '#f8dcae'; g.fillRect(0, 0, W, W); g.fillStyle = '#fff8ea'; g.beginPath(); g.roundRect(34, 34, W - 68, W - 68, 56); g.fill();
+    app.drawHam(h, 'cheer'); g.drawImage(h, (W - 470) / 2, 130); g.textAlign = 'center';
+    line(t('title'), 112, 50, '#8d6a4a'); line(num(r.score), 716, 140, '#e07a3e'); line(`${t(r.mod ? 'M_' + r.mod : 'run')} · ${t('sentN')} ${r.sent}`, 796, 46, '#6b3f1f');
+    const url = location.origin + location.pathname, text = t('bragMsg', { x: t(r.mod ? 'M_' + r.mod : 'run'), n: r.sent, p: num(r.score) });
+    try {
+      const blob = await new Promise(ok => c.toBlob(ok, 'image/png')), file = new File([blob], 'hammy.png', { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: text + '\n' + url }); return; }
+      if (navigator.share) { await navigator.share({ title: t('title'), text, url }); return; }
+    } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text + '\n' + url); toast(t('bragCopied')); } catch { prompt(t('brag'), text + ' ' + url); }
   }
   function guide() {
     save.seen.run = 1; store();
@@ -101,5 +128,5 @@ export function makeRun(app) {
   }
   function undo() { if (!run || busy || !run.undo) return; if (game.undo()) { run.undo--; draw(); keep(); } }
   function skip() { if (!run || busy || game.busy || !run.skip) return; run.skip--; run.lv.items.splice(game.st.next, 1); E.feed(run, game.st.next); game.rot = 0; game.px = null; game.fitPos(); Sound.play('rot'); game.changed(); }
-  return { start, resume, change, broke, send, undo, skip, draw, guide, canTilt: () => !busy && E.power(run, game.st) > 0, get on() { return !!run; }, get run() { return run; }, leave() { run = null; busy = false; } };
+  return { menu, start, resume, change, broke, send, undo, skip, draw, guide, canTilt: () => !busy && E.power(run, game.st) > 0, get on() { return !!run; }, get run() { return run; }, leave() { run = null; busy = false; } };
 }

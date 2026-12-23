@@ -1,4 +1,4 @@
-import { TEXT } from './i18n-data.js?v=1223225309';
+import { TEXT } from './i18n-data.js?v=1223225540';
 export const LANGS = { ko: '한국어', en: 'English', ja: '日本語', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文', es: 'Español', 'pt-BR': 'Português', fr: 'Français', de: 'Deutsch', id: 'Indonesia' };
 const latin = "Fredoka, 'Trebuchet MS', sans-serif";
 export const FONT = { ko: "Jua, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif", ja: "'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', sans-serif", 'zh-Hans': "Fredoka, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif", 'zh-Hant': "Fredoka, 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif", en: latin, es: latin, 'pt-BR': latin, fr: latin, de: latin, id: latin };

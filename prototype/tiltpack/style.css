@@ -245,3 +245,6 @@ img { -webkit-user-drag: none; user-select: none; }
 @keyframes askin { from { transform: translateX(110%); } }
 body:not(.x) #play:not(.endless) #ask { display: none; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+
+.tools .today { background: #dcefe3; box-shadow: 0 3px 0 #a9ccb5; } .tools button img { width: 62px; height: 62px; flex: none; } .tools i { font-style: normal; font-size: 14px; color: #3f8a63; display: block; } .tools .tb { color: #b5700a; }
+.modname { margin: -4px 0 0; color: #3f8a63; } #brag { white-space: nowrap; } .tools button svg { flex: none; }

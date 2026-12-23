@@ -1,6 +1,6 @@
 // 오늘의 목표 3개, 도장 12개(세 단계), 햄스터 모자
-import { icon } from './icons.js?v=1223225309';
-import { hatIcon, setHat } from './art.js?v=1223225309';
+import { icon } from './icons.js?v=1223225540';
+import { hatIcon, setHat } from './art.js?v=1223225540';
 export const HATS = [['helmet', 8], ['bow', 10], ['party', 12], ['straw', 14], ['beanie', 16], ['flower', 20], ['chef', 24], ['santa', 28], ['wizard', 34], ['crown', 45]];
 const POOL = [[['win', 3], ['three', 2], ['clean', 2]], [['send', 5], ['perfect', 1], ['run', 1]], [['daily', 1], ['row', 8], ['tilt', 25]]];
 const GIFT = 2, ALL = 4;
