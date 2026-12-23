@@ -1,8 +1,9 @@
 // 캔버스 판: 상자 그리기, 애니메이션, 입력.
-import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1223225840';
-import * as Art from './art.js?v=1223225840';
-import { Sound, Buzz } from './audio.js?v=1223225840';
-import { t as tr, lang, FONT } from './i18n.js?v=1223225840';
+import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1224005634';
+import * as Art from './art.js?v=1224005634';
+import { Sound, Buzz } from './audio.js?v=1224005634';
+import { pals } from './endless.js?v=1224005634';
+import { t as tr, lang, FONT } from './i18n.js?v=1224005634';
 
 const COL = {
   box: { f: '#d9a46a', d: '#b07c45', l: '#efc794' },
@@ -14,6 +15,7 @@ const COL = {
   ball: { f: '#ff7a68', d: '#a8372a', l: '#ffd2c8', rad: 0.5 },
   cat: { f: '#f6d9b0', d: '#9a5f2c', l: '#fff3df', rad: 0.38 },
   key: { f: '#ffd34f', d: '#a86a06', l: '#fff2b8', rad: 0.3 },
+  snow: { f: '#eef6ff', d: '#4f78ab', l: '#ffffff', rad: 0.5 },
   basket: { f: '#d9a05b', d: '#7d4a1c', l: '#f3cf97', rad: 0.2 },
 };
 const ease = t => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
@@ -49,7 +51,7 @@ export class Game {
     this.hist = [];
     this.rot = 0; this.px = null;
     this.anim = null; this.shards = []; this.conf = []; this.lidT = 0; this.won = false;
-    this.squash = {}; this.stuck = false; this.hamSide = 1; this.hamX = null; this.pointT = 0;
+    this.men = 0; this.pairs = []; this.squash = {}; this.stuck = false; this.hamSide = 1; this.hamX = null; this.pointT = 0;
     this.queue = null; this.pops = []; this.flash = []; this.lockT = 0; this.streak = 0;
     this.rows = this.fullRows(this.st);
     this.fitPos();
@@ -88,6 +90,11 @@ export class Game {
         const s3 = clone(this.st); tilt(s3, d);
         if (s3.broken != null) pv[d < 0 ? 'L' : 'R'] = { why: s3.why, k: s3.broken };
       }
+    }
+    if (this.level.endless) { // 같은 짐끼리 붙으면 단짝
+      const P = this.st.broken == null ? pals(this.st) : [], L = this.L; if (P.length > this.pairs.length && L) { const [, , x, y, dx] = P[P.length - 1], { w, h } = this.level;
+        this.pop(tr('pals', { n: P.length }), L.cx + (x + (dx ? 1 : 0.5) - w / 2) * L.c, L.cy + (y + (dx ? 0.5 : 1) - h / 2) * L.c - L.c * 0.5, '#ff8fa3', 22); this.sfx('pal'); }
+      this.pairs = P;
     }
     this.hooks.onChange?.();
     if (!this.demo) this.checkStuck();
@@ -268,8 +275,11 @@ export class Game {
     }
     this.rows = now;
     const p = this.st.placed[this.st.placed.length - 1];
-    if (this.lastIn !== this.st && p?.in != null && this.dropped) this.pop('♥', L.cx + (p.x + 0.5 - w / 2) * L.c, Y(p.y) - L.c * 0.5, '#ff8fa3', 26);
+    if (p?.in != null && this.dropped && this.st.placed[p.in].t === T.BASKET) this.pop('♥', L.cx + (p.x + 0.5 - w / 2) * L.c, Y(p.y) - L.c * 0.5, '#ff8fa3', 26);
     this.dropped = false;
+    const men = this.st.placed.filter(q => q.in != null && this.st.placed[q.in].t === T.SNOW);
+    if (men.length > (this.men || 0)) { const q = men[men.length - 1]; this.pop(tr('snowman'), L.cx + (q.x + 0.5 - w / 2) * L.c, Y(q.y) - L.c * 0.6, '#d9ecff', 24); this.sfx('pal'); this.hooks.onSnow?.(); }
+    this.men = men.length;
   }
   afterAnim() {
     this.praise();
@@ -385,6 +395,7 @@ export class Game {
     if (idle && !this.demo && pv.land) drawGhost(g, pv.land.cells, ox + pv.land.x * c, oy + pv.land.y * c, c, !!pv.dropWhy, now);
     // 짐 — 표정: 깨질 위험이 있으면 겁먹음, 기울일 때 책은 버팀, 다 담으면 웃음
     const broke = this.st.broken != null && (!this.anim || this.anim.segs.slice(0, this.anim.i + 1).some(s => s.t === 'break'));
+    const man = (p, k) => p.t === T.SNOW && this.st.placed.some((q, j) => q.in === k && inside(q, j)); // 둘이 합쳐진 눈사람
     const drawOne = (p, k) => {
       const q = pos[k] || [p.x, p.y];
       const danger = idle && (pv.dropK === k || pv.L?.k === k || pv.R?.k === k);
@@ -398,17 +409,18 @@ export class Game {
       if (sy !== 1) { g.translate(0, Y + ph * c); g.scale(1, sy); g.translate(0, -(Y + ph * c)); }
       const gold = this.level.items[p.i]?.gold;
       if (danger) g.translate(Math.sin(now / 28 + k) * c * 0.018, 0);
-      drawPiece(g, p.t, p.cells, X, p.t === T.BALLOON ? Y + Math.sin(now / 420 + p.i) * c * 0.02 : Y, c, mood === 'broken', false, { mood, now, seed: p.i, turn: (q[0] - q[1]) * Math.PI / 2, fix: p.fix });
+      drawPiece(g, man(p, k) ? 'snowman' : p.t, p.cells, X, p.t === T.BALLOON ? Y + Math.sin(now / 420 + p.i) * c * 0.02 : Y, c, mood === 'broken', false, { mood, now, seed: p.i, turn: (q[0] - q[1]) * Math.PI / 2, fix: p.fix });
       if (gold) goldMark(g, p.cells, X, Y, c, now);
       g.restore();
     };
     const inside = (p, k) => { // 바구니에 들어간 짐인가 (움직이는 중이면 바구니와 겹친 뒤부터)
       if (p.in == null) return false; const a = pos[k], b = pos[p.in]; return !a || !b || (Math.abs(a[0] - b[0]) < 0.45 && Math.abs(a[1] - b[1]) < 0.45); };
     this.st.placed.forEach((p, k) => { // 바구니 속 짐을 먼저, 작게
-      if (!inside(p, k)) return; const q = pos[k] || [p.x, p.y], n = c * 0.62;
+      if (!inside(p, k) || this.st.placed[p.in].t === T.SNOW) return; const q = pos[k] || [p.x, p.y], n = c * 0.62;
       drawPiece(g, p.t, p.cells, ox + (q[0] + 0.5) * c - n / 2, oy + q[1] * c - n * 0.2, n, false, false, { mood: this.won ? 'happy' : 'idle', now, seed: p.i });
     });
     this.st.placed.forEach((p, k) => { if (!inside(p, k)) drawOne(p, k); });
+    if (!this.anim) for (const [, , x, y, dx] of this.pairs) heart(g, ox + (x + (dx ? 1 : 0.5)) * c, oy + (y + (dx ? 0.5 : 1)) * c, c * (0.15 + Math.sin(now / 200 + x) * 0.012));
     for (const f of this.flash) { const k = (now - f.t0) / 520; if (k < 0) continue;
       g.fillStyle = `rgba(255,250,215,${0.6 * (1 - k)})`; g.fillRect(ox, oy + f.y * c, w * c, c);
       g.fillStyle = `rgba(255,255,255,${0.75 * (1 - k)})`; const bx = ox + (w * c + c) * k - c; g.save(); g.beginPath(); g.rect(ox, oy + f.y * c, w * c, c); g.clip(); g.fillRect(bx, oy + f.y * c, c * 0.5, c); g.restore();
@@ -520,10 +532,10 @@ export class Game {
 
     // 남은 짐 전부 (넣는 순서대로 왼쪽부터) — 미리 계획할 수 있게
     if (!this.won && !this.demo) {
-      const q = this.level.items.slice(this.st.next + 1, this.level.show ? this.st.next + 1 + this.level.show : undefined);
+      const dark = this.level.dark, q = dark ? [] : this.level.items.slice(this.st.next + 1, this.level.show ? this.st.next + 1 + this.level.show : undefined);
       g.font = `14px ${FONT[lang()] || FONT.ko}`; g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillStyle = 'rgba(62,47,37,.65)';
-      g.fillText(q.length ? tr('next') : tr('lastItem'), 14, 32);
+      g.fillText(dark ? `${tr('next')}  ? ? ?` : q.length ? tr('next') : tr('lastItem'), 14, 32);
       const sh = q.map(it => { const cells = parseShape(it.s); return [it.t, cells, ...dims(cells), it.gold]; });
       const cols = sh.reduce((a, b) => a + b[2], 0), gap = 9;
       const qc = Math.min(17, (this.W - 36 - Math.max(50, 24 + g.measureText(tr('next')).width) - gap * sh.length) / Math.max(1, cols));
@@ -675,7 +687,20 @@ function drawFace(g, t, x, y, c, { mood = 'idle', now = 1000, seed = 0 } = {}) {
   g.restore();
 }
 
+function heart(g, x, y, r) { // 단짝 표시
+  g.save(); g.translate(x, y); g.beginPath(); g.moveTo(0, r * 0.9); g.bezierCurveTo(-r * 1.7, -r * 0.2, -r * 0.8, -r * 1.3, 0, -r * 0.45); g.bezierCurveTo(r * 0.8, -r * 1.3, r * 1.7, -r * 0.2, 0, r * 0.9); g.closePath();
+  g.lineJoin = 'round'; g.strokeStyle = '#8f2340'; g.lineWidth = r * 0.42; g.stroke(); g.fillStyle = '#ff7f98'; g.fill(); g.restore();
+}
+function bow(g, cells, x0, y0, c, col) { // 아주 친해진 짐이 다는 리본
+  const p = cells.reduce((a, b) => b[1] < a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a), r = c * 0.15;
+  g.save(); g.translate(x0 + (p[0] + 0.23) * c, y0 + (p[1] + 0.15) * c); g.rotate(-0.3); g.lineJoin = 'round'; g.strokeStyle = '#6b2a20'; g.lineWidth = Math.max(1.2, c * 0.035); g.fillStyle = col;
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(s * r * 0.8, -r * 1.3, s * r * 1.5, -r * 0.7); g.quadraticCurveTo(s * r * 1.8, 0, s * r * 1.5, r * 0.7); g.quadraticCurveTo(s * r * 0.8, r * 1.1, 0, 0); g.closePath(); g.fill(); g.stroke(); }
+  g.beginPath(); g.ellipse(0, 0, r * 0.38, r * 0.45, 0, 0, 7); g.fill(); g.stroke(); g.restore();
+}
 export function drawPiece(g, t, cells, x0, y0, c, broken, mini, face) {
+  piece_(g, t, cells, x0, y0, c, broken, mini, face); const col = !mini && Art.charm.get(t); if (col) bow(g, cells, x0, y0, c, col);
+}
+function piece_(g, t, cells, x0, y0, c, broken, mini, face) {
   const has0 = (x, y) => cells.some(p => p[0] === x && p[1] === y);
   if (t === 'balloon') knot(g, cells, has0, x0, y0, c); // 몸통 뒤에
   if (t === 'sticky' && face?.fix) drips(g, cells, has0, x0, y0, c);

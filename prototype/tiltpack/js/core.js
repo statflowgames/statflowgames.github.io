@@ -1,7 +1,8 @@
 // 규칙 엔진 — 브라우저와 Node(생성기·검증기) 양쪽에서 쓴다. DOM 없음.
 // 격자: x 0..W-1 (왼→오), y 0..H-1 (위→아래). 입구는 맨 윗줄 [ex, ex+ew-1].
 
-export const T = { BOX: 'box', HEAVY: 'heavy', GLASS: 'glass', SOFT: 'soft', BALLOON: 'balloon', STICKY: 'sticky', BALL: 'ball', CAT: 'cat', KEY: 'key', BASKET: 'basket' };
+export const T = { BOX: 'box', HEAVY: 'heavy', GLASS: 'glass', SOFT: 'soft', BALLOON: 'balloon', STICKY: 'sticky', BALL: 'ball', CAT: 'cat', KEY: 'key', BASKET: 'basket', SNOW: 'snow' };
+// snow: 눈덩이 둘이 맞닿아 멈추면 하나로 합쳐져 눈사람이 됨(한 칸이 빔, p.in = 눈사람이 된 눈덩이 번호). 눈사람은 더 합쳐지지 않음
 // heavy: 옆으로 안 미끄러짐 · balloon: 늘 반대로(위로, 기운 반대쪽으로) · sticky: 처음 멈춘 자리에 붙음 · ball: 옆 아래가 비면 굴러 들어감
 // cat: 기울여도 한 칸만 걸어감 · key: 자물쇠(level.locks)에 닿으면 자물쇠가 모두 사라짐 · basket: 위에서 떨어진 한 칸짜리 짐을 하나 품음(p.in = 바구니 번호)
 // level.brk: 유리가 깨지는 칸 수를 바꿈(끝없는 이사 도구)
@@ -119,7 +120,7 @@ function settle(st, gx, gy, steps, phase, roll, rec) {
     }
     for (const [cx, cy] of p.cells) g[(p.y + cy) * w + p.x + cx] = -1;
     p.x += dx; p.y += dy;
-    if (p.t === T.BASKET) for (const q of st.placed) if (q.in === k) { q.x = p.x; q.y = p.y; }
+    if (p.t === T.BASKET || p.t === T.SNOW) for (const q of st.placed) if (q.in === k) { q.x = p.x; q.y = p.y; }
     for (const [cx, cy] of p.cells) g[(p.y + cy) * w + p.x + cx] = k;
     return true;
   };
@@ -133,7 +134,7 @@ function settle(st, gx, gy, steps, phase, roll, rec) {
       if (p.fix || p.in != null || (sideways && (p.t === T.HEAVY || (p.t === T.CAT && dist[k])))) continue;
       const up = p.t === T.BALLOON ? -1 : 1;
       if (step(p, k, gx * up, gy * up)) { dist[k]++; moved = true; }
-      else if (!sideways && up > 0 && p.cells.length === 1 && p.t !== T.BASKET && p.y + 1 < h) { // 빈 바구니 위의 한 칸짜리 → 쏙
+      else if (!sideways && up > 0 && p.cells.length === 1 && p.t !== T.BASKET && p.y + 1 < h && !(p.t === T.SNOW && st.placed.some(q => q.in === k))) { // 빈 바구니 위의 한 칸짜리 → 쏙
         const b = g[(p.y + 1) * w + p.x];
         if (b >= 0 && st.placed[b].t === T.BASKET && !st.placed.some(q => q.in === b)) { g[p.y * w + p.x] = -1; p.in = b; p.y++; moved = true; }
       }
@@ -177,13 +178,22 @@ function settle(st, gx, gy, steps, phase, roll, rec) {
     });
   }
   if (broke != null) st.broken = broke;
+  let melt = false; // 맞닿은 눈덩이 합치기
+  if (broke == null) for (let a = 0; a < n; a++) {
+    const alone = k => { const p = st.placed[k]; return p.t === T.SNOW && p.in == null && !st.placed.some(q => q.in === k); };
+    if (!alone(a)) continue; const p = st.placed[a];
+    for (const [dx, dy] of [[0, 1], [gx || roll, 0], [-(gx || roll), 0]]) { const x = p.x + dx, y = p.y + dy, b = x >= 0 && x < w && y < h ? g[y * w + x] : -1;
+      if (b < 0 || b === a || !alone(b)) continue;
+      g[p.y * w + p.x] = -1; p.in = b; p.x = x; p.y = y; melt = true; break; }
+  }
+  if (melt && rec) frames.push(st.placed.map(p => [p.x, p.y]));
   steps.push({ phase, frames, broken: broke });
   // 열쇠가 자물쇠에 닿으면 모두 열리고, 세로로 멈춘 뒤라면 위의 짐이 다시 내려앉는다
   if (broke == null && st.lv.locks && !st.opened && st.placed.some(p => p.t === T.KEY && p.in == null && p.cells.some(([cx, cy]) =>
     [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const x = p.x + cx + a, y = p.y + cy + b; return x >= 0 && x < w && y >= 0 && y < h && g[y * w + x] === -3; })))) {
-    st.opened = true; steps[steps.length - 1].unlock = true;
-    if (!sideways) settle(st, 0, 1, steps, 'down', roll, rec);
+    st.opened = true; steps[steps.length - 1].unlock = true; melt = true;
   }
+  if (melt && !sideways) settle(st, 0, 1, steps, 'down', roll, rec);
 }
 function lead(p, gx, gy) {
   let m = -1e9;

@@ -1,6 +1,6 @@
 // 그림 불러오기와 짐·햄스터 그리기. 그림이 아직 없거나 못 불러오면 false 를 돌려주고, game.js 가 코드 그림으로 대신한다.
-import { MAP } from './art-map.js?v=1223225840';
-export const ART_V = '1223225840';
+import { MAP } from './art-map.js?v=1224005634';
+export const ART_V = '1224005634';
 const url = f => new URL(`../art/${f}?v=${ART_V}`, import.meta.url).href;
 export const picUrl = f => url(f);
 export const bgUrl = ch => url(`bg_${ch + 1}.webp`);
@@ -13,7 +13,10 @@ export const artReady = new Promise(res => {
   sheet.src = url('sprites.webp');
 });
 
+// 나중에 더 그린 그림 (tools/build_extra.py)
+const extra = new Image(), MORE = { snow_1: [0, 0, 160, 160], snowman_1: [176, 0, 160, 160] }; extra.src = url('extra.webp');
 export function sprite(g, name, x, y, w, h) {
+  if (MORE[name]) { if (!extra.naturalWidth) return false; g.imageSmoothingQuality = 'high'; g.drawImage(extra, ...MORE[name], x, y, w, h); return true; }
   const m = ready && MAP[name]; if (!m) return false;
   g.imageSmoothingQuality = 'high';
   g.drawImage(sheet, m[0], m[1], m[2], m[3], x, y, w, h);
@@ -51,7 +54,7 @@ function shapeOf(cells) {
 }
 export function body(g, t, cells, x0, y0, c, turn = 0) {
   if (!ready) return false;
-  const s = shapeOf(cells); if (!s || !MAP[`${t}_${s[0]}`]) return false;
+  const s = shapeOf(cells); if (!s || !(MAP[`${t}_${s[0]}`] || MORE[`${t}_${s[0]}`] && extra.naturalWidth)) return false;
   const [n, k, w, h] = s, in_ = c * 0.025;
   const pw = (k % 2 ? h : w) * c - in_ * 2, ph = (k % 2 ? w : h) * c - in_ * 2;
   g.save(); g.translate(x0 + w * c / 2, y0 + h * c / 2); g.rotate(k * Math.PI / 2 + turn);
@@ -60,6 +63,7 @@ export function body(g, t, cells, x0, y0, c, turn = 0) {
 }
 export function face(g, t, x, y, c, { mood = 'idle', now = 1000, seed = 0 } = {}) {
   if (mood === 'idle' && (now + seed * 1370) % 3900 < 130) mood = 'blink';
+  if (t === 'snowman') { y -= c * 0.17; c *= 0.6; } if (t === 'snow' || t === 'snowman') t = 'box';
   return sprite(g, `${t}:${ALT[t]?.[mood] || mood}`, x - c / 2, y - c / 2, c, c);
 }
 // (x, y) = 발 가운데, w = 몸 너비. 그림은 왼쪽을 본다
@@ -69,10 +73,22 @@ const HEAD = { push_a: [0.492, 0.235, 6], push_b: [0.475, 0.275, 4] }, HAT = { h
 let hat = null;
 export const setHat = h => { hat = HAT[h] ? h : null; };
 export const hatIcon = h => `<img src="${url(`hat/${h}.webp`)}" alt="" draggable="false" />`;
-export function hamster(g, pose, x, y, w, flip) {
+// 일꾼: 털과 옷 색이 다른 햄스터 (tools/build_crew.py). 3×3칸
+const POSES = ['carry', 'cheer', 'idle', 'idle_blink', 'point', 'push_a', 'push_b', 'stuck', 'surprised'], crews = {};
+let crew = null;
+export function loadCrew(k) { // 그림을 다 받으면 이뤄지는 약속
+  if (!k || k === 'ham') return artReady; if (crews[k]) return crews[k].done;
+  const c = crews[k] = { im: new Image(), ok: false }; c.done = new Promise(r => { c.im.onload = () => { c.ok = true; r(true); }; c.im.onerror = () => r(false); }); c.im.src = url(`crew/${k}.webp`); return c.done;
+}
+export const setCrew = k => { crew = k && k !== 'ham' ? k : null; return loadCrew(crew); };
+// 짐이 다는 리본: 짐 이름 → 색
+export const charm = new Map();
+export function hamster(g, pose, x, y, w, flip, who = crew) {
   const s = w / (HAM_BOX.r - HAM_BOX.l);
   g.save(); g.translate(x, y); if (flip) g.scale(-1, 1);
-  const ok = sprite(g, `ham:${pose}`, -s * (HAM_BOX.l + HAM_BOX.r) / 2, -s * HAM_BOX.foot, s, s);
+  const C = who && crews[who], n9 = POSES.indexOf(pose), hx0 = -s * (HAM_BOX.l + HAM_BOX.r) / 2; let ok;
+  if (C?.ok && n9 >= 0) { g.imageSmoothingQuality = 'high'; g.drawImage(C.im, n9 % 3 * 340, Math.floor(n9 / 3) * 340, 340, 340, hx0, -s * HAM_BOX.foot, s, s); ok = true; }
+  else ok = sprite(g, `ham:${pose}`, hx0, -s * HAM_BOX.foot, s, s);
   if (ok && hat) {
     const [hx, hy, a] = HEAD[pose] || [0.5, 0.195, 8], n = s * HAT[hat];
     g.translate(s * (hx - (HAM_BOX.l + HAM_BOX.r) / 2), s * (hy - HAM_BOX.foot)); g.rotate(a * Math.PI / 180);

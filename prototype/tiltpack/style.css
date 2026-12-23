@@ -248,3 +248,25 @@ body:not(.x) #play:not(.endless) #ask { display: none; }
 
 .tools .today { background: #dcefe3; box-shadow: 0 3px 0 #a9ccb5; } .tools button img { width: 62px; height: 62px; flex: none; } .tools i { font-style: normal; font-size: 14px; color: #3f8a63; display: block; } .tools .tb { color: #b5700a; }
 .modname { margin: -4px 0 0; color: #3f8a63; } #brag { white-space: nowrap; } .tools button svg { flex: none; }
+/* ---------- 계절 ---------- */
+#season { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#season i { position: absolute; top: -30px; width: calc(13px * var(--n)); height: calc(13px * var(--n)); animation: fall 14s linear infinite; }
+#season.snow i { border-radius: 50%; background: #fff; box-shadow: 0 0 5px 1px rgba(110,160,215,.6); }
+#season.petal i { border-radius: 80% 10% 80% 30%; background: #ffb7ca; } #season.leaf i { border-radius: 10% 80% 10% 80%; background: #e08a3c; } #season.leaf i:nth-child(3n) { background: #c9543a; } #season.leaf i:nth-child(3n+1) { background: #e8b544; }
+#season.glow i { top: auto; bottom: -20px; border-radius: 50%; background: #fff6a8; box-shadow: 0 0 9px 3px rgba(255,236,120,.8); animation-name: rise; }
+@keyframes fall { 50% { transform: translate(var(--x), 55vh) rotate(200deg); } 100% { transform: translate(0, 108vh) rotate(420deg); } }
+@keyframes rise { 50% { transform: translate(var(--x), -45vh); opacity: .4; } 100% { transform: translate(0, -95vh); opacity: 0; } }
+/* ---------- 선물·일꾼·갈림길·도감 ---------- */
+#bGift { position: absolute; left: 12px; top: 8px; z-index: 2; padding: 0; background: none; line-height: 0; } #bGift b { position: absolute; right: -5px; top: -2px; width: 19px; height: 19px; border-radius: 50%; background: #e8574c; color: #fff; font: 14px/19px var(--font); } #bGift.new { animation: nudge 1.4s ease-in-out infinite; } #bGift:not(.new) { opacity: .5; }
+.logo .hi { color: #d2453a; } #gbox { background: none; padding: 6px; } #gbox.wig { animation: shakeit .4s; }
+@keyframes shakeit { 20% { transform: rotate(-12deg) scale(1.06); } 50% { transform: rotate(11deg) scale(1.1); } 80% { transform: rotate(-6deg); } }
+.tools .crewrow { background: #f3e2f7; box-shadow: 0 3px 0 #d5b8de; } .crewrow canvas { width: 62px; height: 62px; flex: none; } .crewrow i { color: #9a5fb0 !important; } .tools .new::after { content: ''; position: absolute; right: -3px; top: -3px; width: 14px; height: 14px; border-radius: 50%; background: #e8574c; border: 2px solid #fff; }
+.roads button { padding: 16px 14px; background: #dcecf6; box-shadow: 0 3px 0 #a9c6d8; }
+.cname { display: block; font-weight: normal; font-size: 23px; color: #6b3f1f; } .card .cdesc { margin: 4px 0 8px; min-height: 44px; } .hats.crew { grid-template-columns: repeat(5, 1fr); gap: 6px; } .hats.crew canvas { width: 92%; height: 92%; } .hats.crew .no canvas { opacity: .5; }
+.card .medals { margin: 0 0 10px; font-size: 14px; } .medals span { display: inline-block; margin: 0 9px; filter: grayscale(1) opacity(.4); } .medals span small { display: block; } .medals .on { filter: none; }
+.stamps.book i { filter: none; } .stamps.book canvas { width: 46px; height: 46px; } .stamps .hid i { filter: brightness(0) opacity(.25); } .stamps.book b { min-height: 0; }
+.tabs2 button { font-size: 16px; }
+.ch.special { background: linear-gradient(100deg, #e3f1ff, #c4defa) !important; } #lvTitle em { font-style: normal; color: #a08a72; } #lvTitle em.up { color: #3f8a63; }
+#play.endless #lvTitle { flex-direction: column; align-items: flex-start; gap: 0; flex: 1 0 auto; } #lvTitle b { white-space: nowrap; } #play.endless #lvTitle b { font-size: 20px; line-height: 1.15; } #play.endless #lvTitle span { overflow: visible; }
+#ask { flex: 0 1 auto; min-width: 0; } #ask > span { min-width: 0; overflow-wrap: anywhere; } #play.endless #lvTitle em { font-size: 12px; }
+@media (max-width: 380px) { #play.endless #ask { font-size: 13px; padding-right: 9px; } #ask img { width: 32px; height: 32px; } }

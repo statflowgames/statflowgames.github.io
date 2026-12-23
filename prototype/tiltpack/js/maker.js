@@ -1,16 +1,16 @@
 // 판 만들기: 상자를 꾸미고, 풀리는지 확인하고, 링크로 보낸다
-import { solve, rotationsOf, dims } from './core.js?v=1223225840';
-import { icon } from './icons.js?v=1223225840';
-const TY = { b: 'box', h: 'heavy', g: 'glass', s: 'soft', o: 'balloon', j: 'sticky', r: 'ball', c: 'cat', k: 'key', u: 'basket' };
+import { solve, rotationsOf, dims } from './core.js?v=1224005634';
+import { icon } from './icons.js?v=1224005634';
+const TY = { b: 'box', h: 'heavy', g: 'glass', s: 'soft', o: 'balloon', j: 'sticky', r: 'ball', c: 'cat', k: 'key', u: 'basket', n: 'snow' };
 const SH = { 1: '00', 2: '00 10', 3: '00 10 20', L: '00 01 11' };
 const tk = t => Object.keys(TY).find(k => TY[k] === t), sk = s => Object.keys(SH).find(k => SH[k] === s);
 const MAXI = 12;
 export function encode(lv) { return `${lv.w}${lv.h}${lv.ex}${lv.ew}.${lv.walls.join('')}.${(lv.locks || []).join('')}.${lv.items.map(i => tk(i.t) + sk(i.s)).join('')}`; }
 export function decode(code) { // 남이 준 주소라 하나하나 확인한다. 이상하면 null
-  const m = /^([3-6])([3-6])([0-5])([1-4])\.((?:[0-5]{2}){0,10})\.((?:[0-5]{2}){0,6})\.((?:[bhgsojrcku][123L]){1,12})$/.exec(code || ''); if (!m) return null;
+  const m = /^([3-6])([3-6])([0-5])([1-4])\.((?:[0-5]{2}){0,10})\.((?:[0-5]{2}){0,6})\.((?:[bhgsojrckun][123L]){1,12})$/.exec(code || ''); if (!m) return null;
   const [w, h, ex, ew] = m.slice(1, 5).map(Number); if (ex + ew > w) return null;
   const cells = s => [...new Set(s.match(/../g) || [])].filter(c => +c[0] < w && +c[1] < h && +c[1] > 0), walls = cells(m[5]), locks = cells(m[6]).filter(c => !walls.includes(c));
-  const items = m[7].match(/../g).map(x => ({ t: TY[x[0]], s: /[ru]/.test(x[0]) ? '00' : SH[x[1]] }));
+  const items = m[7].match(/../g).map(x => ({ t: TY[x[0]], s: /[run]/.test(x[0]) ? '00' : SH[x[1]] }));
   if (items.some(i => !rotationsOf(i.s).some(r => dims(r.cells)[0] <= ew && dims(r.cells)[1] <= h))) return null;
   return { w, h, ex, ew, walls, locks, items };
 }
@@ -29,7 +29,7 @@ export function makeMaker(app) {
     $('#mkSize').innerHTML = [['w', '↔'], ['h', '↕'], ['ew', icon('door', 22)]].map(([k, n]) => `<span>${n}<button data-z="${k}-">−</button><b>${lv[k]}</b><button data-z="${k}+">+</button></span>`).join('') + ['wall', 'lock'].map(k => `<button class="tl ${tool === k ? 'on' : ''}" data-tl="${k}">${k === 'wall' ? '<canvas width="50" height="50" data-ic="wall"></canvas>' : icon('lock', 24)}</button>`).join('');
     $('#mkItems').innerHTML = lv.items.map((it, i) => `<button data-i="${i}"><canvas width="84" height="84"></canvas><small>${i + 1}</small></button>`).join('') || `<p>${t('mkEmpty')}</p>`;
     $('#mkTypes').innerHTML = Object.values(TY).map(k => `<button class="${k === ty ? 'on' : ''}" data-t="${k}" aria-label="${t(k + '_n')}"><canvas width="72" height="72"></canvas></button>`).join('');
-    const shapes = /^(ball|basket)$/.test(ty) ? ['00'] : Object.values(SH);
+    const shapes = /^(ball|basket|snow)$/.test(ty) ? ['00'] : Object.values(SH);
     $('#mkShapes').innerHTML = shapes.map(s => `<button data-s="${s}"><canvas width="100" height="72"></canvas></button>`).join('');
     $('#mkGo').innerHTML = `<button class="btn" id="mkRand">${icon('redo', 18)} ${t('mkRand')}</button><button class="btn" id="mkPlay">${icon('play', 18)} ${t('mkPlay')}</button><button class="btn main" id="mkShare">${icon('share', 20)} ${t('mkShare')}</button>`;
     $$('#mkItems canvas').forEach((c, i) => drawPieceOn(c, lv.items[i])); $$('#mkTypes canvas').forEach((c, i) => drawPieceOn(c, { t: Object.values(TY)[i], s: '00' }));
@@ -59,9 +59,9 @@ export function makeMaker(app) {
   function random() { // 풀리는 판이 나올 때까지 굴린다
     const R = n => Math.floor(Math.random() * n), kinds = Object.values(TY), t0 = performance.now();
     while (performance.now() - t0 < 1500) {
-      const w = 3 + R(3), h = 3 + R(2), ew = Math.min(w - 1, 1 + R(2)), pal = ['box', 'box', kinds[R(10)], kinds[R(10)]], q = { w, h, ex: R(w - ew + 1), ew, walls: R(3) ? [] : ['' + R(w) + (1 + R(h - 1))], locks: [], items: [] };
+      const w = 3 + R(3), h = 3 + R(2), ew = Math.min(w - 1, 1 + R(2)), pal = ['box', 'box', kinds[R(kinds.length)], kinds[R(kinds.length)]], q = { w, h, ex: R(w - ew + 1), ew, walls: R(3) ? [] : ['' + R(w) + (1 + R(h - 1))], locks: [], items: [] };
       let area = 0; const want = (w * h - q.walls.length) * (0.7 + Math.random() * 0.25);
-      while (area < want - 1 && q.items.length < 8) { const k = pal[R(4)], s = /^(ball|basket)$/.test(k) ? '00' : Object.values(SH)[[0, 1, 1, 2, 3, 3][R(6)]]; q.items.push({ t: k, s }); area += s.split(' ').length; }
+      while (area < want - 1 && q.items.length < 8) { const k = pal[R(4)], s = /^(ball|basket|snow)$/.test(k) ? '00' : Object.values(SH)[[0, 1, 1, 2, 3, 3][R(6)]]; q.items.push({ t: k, s }); area += s.split(' ').length; }
       if (q.items.some(i => i.t === 'key')) { const c = '' + R(w) + (1 + R(h - 1)); if (!q.walls.includes(c)) q.locks = [c]; }
       if (!decode(encode(q))) continue; const s = solve(q, 2500); if (!s || s.tilts < 2) continue;
       lv = q; changed(); best = s; okCode = encode(q); toast(t('mkMade', { n: s.tilts })); return;
