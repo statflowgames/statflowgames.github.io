@@ -1,6 +1,6 @@
 // 그림 불러오기와 짐·햄스터 그리기. 그림이 아직 없거나 못 불러오면 false 를 돌려주고, game.js 가 코드 그림으로 대신한다.
-import { MAP } from './art-map.js?v=1222155210';
-export const ART_V = '1222155210';
+import { MAP } from './art-map.js?v=1223225309';
+export const ART_V = '1223225309';
 const url = f => new URL(`../art/${f}?v=${ART_V}`, import.meta.url).href;
 export const picUrl = f => url(f);
 export const bgUrl = ch => url(`bg_${ch + 1}.webp`);
@@ -29,6 +29,9 @@ const ALT = {
   balloon: { grit: 'slide', scared: 'shock', broken: 'shock' },
   sticky: { grit: 'slide', scared: 'shock', broken: 'shock', blink: 'idle' },
   ball: { grit: 'slide', scared: 'shock', broken: 'shock' },
+  cat: { grit: 'slide', scared: 'shock', broken: 'shock' },
+  key: { grit: 'shock', scared: 'shock', broken: 'shock' },
+  basket: { grit: 'shock', scared: 'shock', broken: 'shock' },
 };
 const turnCache = new Map();
 // 칸 모양 → [그림, 시계 방향 회전 수]
@@ -61,9 +64,19 @@ export function face(g, t, x, y, c, { mood = 'idle', now = 1000, seed = 0 } = {}
 }
 // (x, y) = 발 가운데, w = 몸 너비. 그림은 왼쪽을 본다
 export const HAM_BOX = { l: 0.17, r: 0.805, top: 0.06, foot: 0.934 };
+// 모자: 동작마다 머리 자리 [x, y, 기울기°], 모자마다 크기
+const HEAD = { push_a: [0.492, 0.235, 6], push_b: [0.475, 0.275, 4] }, HAT = { helmet: 0.44, straw: 0.62, party: 0.34, bow: 0.36, crown: 0.36, beanie: 0.44, flower: 0.46, chef: 0.42, wizard: 0.56, santa: 0.46 };
+let hat = null;
+export const setHat = h => { hat = HAT[h] ? h : null; };
+export const hatIcon = h => `<img src="${url(`hat/${h}.webp`)}" alt="" draggable="false" />`;
 export function hamster(g, pose, x, y, w, flip) {
   const s = w / (HAM_BOX.r - HAM_BOX.l);
   g.save(); g.translate(x, y); if (flip) g.scale(-1, 1);
   const ok = sprite(g, `ham:${pose}`, -s * (HAM_BOX.l + HAM_BOX.r) / 2, -s * HAM_BOX.foot, s, s);
+  if (ok && hat) {
+    const [hx, hy, a] = HEAD[pose] || [0.5, 0.195, 8], n = s * HAT[hat];
+    g.translate(s * (hx - (HAM_BOX.l + HAM_BOX.r) / 2), s * (hy - HAM_BOX.foot)); g.rotate(a * Math.PI / 180);
+    sprite(g, `hat:${hat}`, -n / 2, -n * 262 / 320, n, n);
+  }
   g.restore(); return ok;
 }

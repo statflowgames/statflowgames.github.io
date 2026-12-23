@@ -6,42 +6,58 @@
   <meta name="theme-color" content="#f4e7d3" />
   <meta name="description" content="짐은 입구로만 들어가요. 상자를 기울여서 빈틈없이 담는 퍼즐" />
   <title>기울여 담기</title>
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="art/icon-180.png" type="image/png" />
   <link rel="apple-touch-icon" href="art/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="style.css?v=1222155210" />
+  <link rel="stylesheet" href="style.css?v=1223225309" />
 </head>
 <body>
   <div id="app">
     <div id="bg"></div>
     <section id="title">
-      <button id="bSet" class="ib" aria-label="settings">⚙</button>
+      <button id="bSet" class="ib" aria-label="settings"></button>
       <div class="logo">
-        <img src="art/title.webp?v=1222155210" width="300" height="169" alt="" />
+        <img src="art/title.webp?v=1223225309" width="300" height="169" alt="" />
         <h1>기울여 담기</h1>
         <p class="tag"></p>
       </div>
       <button id="bGo" class="btn main"></button>
-      <div id="duo"><button id="bDaily" class="tile"></button><button id="bRoom" class="tile"></button></div>
+      <div id="duo"><button id="bRun" class="tile wide"></button><button id="bDaily" class="tile"></button><button id="bGoal" class="tile"></button><button id="bRoom" class="tile"></button><button id="bMaker" class="tile"></button></div>
       <div id="grid"></div>
-      <div class="ver">v0.5.1</div>
+      <div class="ver">v0.6</div>
     </section>
 
     <section id="room" class="off">
-      <header id="roomHud"><button id="bRoomBack" class="ib" aria-label="back">☰</button><div id="roomTip"></div><div id="wallet"></div></header>
+      <header id="roomHud"><button id="bRoomBack" class="ib" ></button><div id="roomTip"></div><button id="bHat" class="ib"></button><div id="wallet"></div></header>
       <div id="floor"></div>
       <canvas id="roomHam" width="300" height="300"></canvas>
       <nav id="tabs"></nav>
     </section>
 
+    <section id="maker" class="off">
+      <header id="mkHud"><button id="bMkBack" class="ib"></button><b id="mkTitle"></b></header>
+      <div id="mkBox"></div>
+      <div id="mkSize"></div>
+      <div id="mkItems"></div>
+      <div id="mkTypes"></div>
+      <div id="mkShapes"></div>
+      <div id="mkGo"></div>
+    </section>
+
     <section id="play" class="off">
       <header id="hud">
-        <button id="bBack" class="ib" aria-label="스테이지 목록">☰</button>
+        <button id="bBack" class="ib" ></button>
         <div id="lvTitle"><b></b><span></span></div>
-        <button id="bHint" class="ib hint" aria-label="힌트">💡</button>
+        <div id="ask" class="off"></div>
+        <button id="bHint" class="ib hint"></button>
       </header>
       <canvas id="cv"></canvas>
+      <div id="run">
+        <div id="runPw"><b id="pwNum"></b><div id="pwBar"></div></div>
+        <div id="fillBar"><div id="fillIn"></div><u id="fillMark"></u></div>
+      </div>
       <div id="legend"></div>
       <div id="ctrl">
         <button id="bL" class="big" aria-label="왼쪽으로 기울이기"><i class="tl"></i></button>
@@ -49,15 +65,17 @@
         <button id="bR" class="big" aria-label="오른쪽으로 기울이기"><i class="tr"></i></button>
       </div>
       <div id="ctrl2">
-        <button id="bUndo" class="sm">↶ 되돌리기</button>
+        <button id="bUndo" class="sm"></button>
+        <button id="bSkip" class="sm"></button>
         <span id="tiltInfo"></span>
-        <button id="bReset" class="sm">↻ 다시</button>
+        <button id="bReset" class="sm"></button>
+        <button id="bSend" class="send"></button>
       </div>
     </section>
 
     <div id="toast"></div>
     <div id="layer" class="off"></div>
   </div>
-  <script type="module" src="js/main.js?v=1222155210"></script>
+  <script type="module" src="js/main.js?v=1223225309"></script>
 </body>
 </html>

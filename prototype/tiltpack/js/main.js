@@ -1,11 +1,15 @@
-import { LEVELS, DAILY } from './levels.js?v=1222155210';
-import { Game, drawPiece } from './game.js?v=1222155210';
-import { artReady, bgUrl, hamster, sprite } from './art.js?v=1222155210';
-import { Sound, Buzz } from './audio.js?v=1222155210';
-import { parseShape, dims, mirror } from './core.js?v=1222155210';
-import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1222155210';
-import { portrait } from './people.js?v=1222155210';
-import { ROOMS, furniture } from './house.js?v=1222155210';
+import { LEVELS, DAILY } from './levels.js?v=1223225309';
+import { Game, drawPiece } from './game.js?v=1223225309';
+import { artReady, bgUrl, hamster, sprite, hatIcon } from './art.js?v=1223225309';
+import { Sound, Buzz } from './audio.js?v=1223225309';
+import { parseShape, dims, mirror, solve } from './core.js?v=1223225309';
+import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1223225309';
+import { portrait } from './people.js?v=1223225309';
+import { ROOMS, furniture } from './house.js?v=1223225309';
+import { icon } from './icons.js?v=1223225309';
+import { makeRun } from './run.js?v=1223225309';
+import { makeAlbum } from './album.js?v=1223225309';
+import { makeMaker, decode } from './maker.js?v=1223225309';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -32,7 +36,9 @@ setLang(save.set.lang || detect()); applySettings();
 // ---------- 장과 짐 설명 ----------
 const CH = [ // 짐 그림, 배경
   ['box', 0], ['heavy', 1], ['glass', 2], ['soft', 3], ['wall', 4], ['balloon', 6], ['sticky', 7], ['ball', 8], ['box', 9], ['box', 5],
-];
+  ['cat', 6], ['key', 9], ['basket', 7], ['box', 3], ['box', 5],
+].slice(0, Math.ceil(LEVELS.length / PER)); // 만들어 둔 판까지만
+const TINT = { 10: '#ffe6ee', 11: '#e6e0ff', 12: '#e9f7dc', 13: '#a9b6ea', 14: '#fff0d8' }; // 뒤쪽 장은 같은 방을 다른 시간의 빛으로
 const B = (ty, s, x, y) => ({ t: ty, s, x, y });
 const one = ty => ({ t: ty, s: '00' });
 const DEMO = {
@@ -48,10 +54,13 @@ const DEMO = {
     { w: 3, h: 3, ex: 0, placed: [B('balloon', '00', 1, 0), B('box', '00', 0, 2)], items: [], acts: 'RL' }],
   sticky: [{ w: 3, h: 3, ex: 0, items: [one('sticky'), one('box')], acts: 'DRDR' }],
   ball: [{ w: 3, h: 3, ex: 1, placed: [B('box', '00', 1, 2)], items: [one('ball'), one('ball')], acts: 'DD' }],
+  cat: [{ w: 4, h: 3, ex: 0, placed: [B('cat', '00', 0, 2), B('box', '00', 0, 1)], items: [], acts: 'RR' }],
+  key: [{ w: 3, h: 3, ex: 0, locks: ['22'], items: [one('key'), one('box')], acts: 'DRDR' }],
+  basket: [{ w: 2, h: 3, ex: 0, placed: [B('basket', '00', 0, 2)], items: [one('glass')], acts: 'DR' }],
 };
 DEMO.balloon[1] = { w: 3, h: 3, ex: 0, placed: [B('balloon', '00', 0, 1), B('box', '00', 0, 0)], items: [], acts: '' };
-const TYPES = ['heavy', 'glass', 'soft', 'balloon', 'sticky', 'ball'];
-const kindsIn = lv => TYPES.filter(ty => lv.items.some(it => it.t === ty)).concat(lv.walls.length ? ['wall'] : []);
+const TYPES = ['heavy', 'glass', 'soft', 'balloon', 'sticky', 'ball', 'cat', 'key', 'basket'];
+const kindsIn = lv => TYPES.filter(ty => (lv.endless ? run.run.types.includes(ty) : lv.items.some(it => it.t === ty))).concat(lv.walls.length ? ['wall'] : []);
 
 const chOf = i => Math.min(CH.length - 1, Math.floor(i / PER));
 const name = i => `${chOf(i) + 1}-${i % PER + 1}`;
@@ -70,13 +79,19 @@ const dailyLevel = n => { const k = ((n % (DAILY.length * 2)) + DAILY.length * 2
 const streak = () => save.daily.last != null && dayNo() - save.daily.last <= 1 ? save.daily.streak : 0;
 
 // ---------- 게임 화면 ----------
+let my = null; // 만든 판·받은 판을 하는 중이면 {code, mine}
 let cur = 0, day = null, curLv = LEVELS[0]; // day: 오늘의 이사를 하는 중이면 그날 번호
 const starRow = n => `<div class="stars">${[1, 2, 3].map(k => `<span class="${k <= n ? 'on' : ''}">★</span>`).join('')}</div>`;
 const game = new Game($('#cv'), {
   onChange: refresh,
+  canTilt: () => !curLv.endless || run.canTilt(),
   onWin: tilts => {
+    if (save.mid && save.mid.k !== 'run') save.mid = null;
     const st = tilts <= curLv.par ? 3 : tilts <= curLv.par + 2 ? 2 : 1;
     const info = `<p>${t('winInfo', { n: tilts, p: curLv.par })}</p>`;
+    if (!undone) app.goal('clean');
+    if (my) { winMy(st, info); return; }
+    app.goal('win'); if (st === 3) app.goal('three');
     if (day != null) { winDaily(st, info); return; }
     const c = chOf(cur);
     save.stars[cur] = Math.max(save.stars[cur] || 0, st);
@@ -89,6 +104,9 @@ const game = new Game($('#cv'), {
     drawHam($('#layer .ham'), 'carry');
   },
   onBreak: () => {
+    if ($('#play').classList.contains('off')) return; // 깨지는 사이 목록으로 나감
+    app.goal('break');
+    if (curLv.endless) { run.broke(); return; }
     const y = game.st.why || {};
     const why = y.k === 'heavy' ? t('whyHeavy') : t(y.side ? 'whySlide' : 'whyFall', { n: y.dist });
     modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${t('crash')}</h2><p>${why}</p>
@@ -96,22 +114,45 @@ const game = new Game($('#cv'), {
     drawHam($('#layer .ham'), 'surprised');
   },
   onStuck: refresh,
+  onRow: n => app.goal('row', n),
+  onTilt: () => app.goal('tilt'),
 });
+function winMy(st, info) { // 만든 판이나 친구가 보낸 판
+  if ($('#play').classList.contains('off')) return;
+  modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${t('win')}</h2>${starRow(st)}${info}
+    <div class="btns"><button class="btn" data-a="retry">${t('again')}</button><button class="btn main" data-a="${my.mine ? 'maker' : 'reply'}">${t(my.mine ? 'mkBack' : 'mkReply')}</button></div>`);
+  drawHam($('#layer .ham'), 'cheer');
+}
 function winDaily(st, info) {
   const D = save.daily, first = D.last !== day;
-  if (first) { D.streak = D.last === day - 1 ? D.streak + 1 : 1; D.last = day; D.stars = {}; }
+  if (first) { D.streak = D.last === day - 1 ? D.streak + 1 : 1; D.last = day; D.stars = {}; save.cnt.streak = Math.max(save.cnt.streak || 0, D.streak); }
+  app.goal('daily');
   const old = D.stars[day] || 0; // 처음 깨거나 더 잘하면 그만큼 별을 준다
   if (st > old) { save.bonus += st - old; D.stars[day] = st; }
   store();
   if ($('#play').classList.contains('off')) { home(); return; }
   modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${t('dailyWin')}</h2>${starRow(st)}${info}
-    <p class="streak">🔥 ${t('streak', { n: D.streak })}<br><small>${t('tomorrow')}</small></p>
+    <p class="streak">${icon('fire', 22)} ${t('streak', { n: D.streak })}<br><small>${t('tomorrow')}</small></p>
     <div class="btns"><button class="btn" data-a="retry">${t('again')}</button><button class="btn main" data-a="menu">${t('ok')}</button></div>`);
   drawHam($('#layer .ham'), 'cheer');
 }
 
+const app = { $, $$, t, game, save, store, modal: h => modal(h), toast: m => toast(m), Sound, Buzz, drawHam: (c, p) => drawHam(c, p), portrait, showKind: k => showKind(k), openBox: (lv, a) => open(lv, a, ''), setBox: lv => { curLv = lv; legend(lv); fitBg(); }, goal: (k, n) => album.goal(k, n), dayNo: () => dayNo(), wallet: () => wallet(), show: id => { show(id); fitBg(); }, onHat: () => { hamDrawn = ''; },
+  drawIcon: (c, k, n) => drawIcon(c, k, n), drawPieceOn: (c, it) => drawPieceOn(c, it), playMy: (lv, code, mine) => playMy(lv, code, mine) };
+const album = makeAlbum(app), run = makeRun(app), maker = makeMaker(app);
+let undone = false, hamDrawn = '';
+function keepMid() { // 하던 판 저장
+  if (game.won || !game.st || game.st.broken != null || curLv.endless || my) return;
+  save.mid = game.st.placed.length || game.hist.length ? { k: day != null ? 'day' : 'lv', i: day != null ? day : cur, g: game.dump() } : null; store();
+}
+
 function refresh() {
   const lv = curLv; if (!game.st) return;
+  if (lv.endless) {
+    for (const [id, bad] of [['#bL', game.pv.L], ['#bR', game.pv.R], ['#bDrop', game.pv.dropWhy]]) { $(id).classList.toggle('warn', !!bad); $(id).disabled = false; }
+    run.change(); return;
+  }
+  keepMid();
   $('#tiltInfo').innerHTML = `${t('tilts')} <b>${game.st.tilts}</b><br>★★★ ${t('par', { n: lv.par })}`;
   const over = game.won || game.st.broken != null;
   $('#bDrop').disabled = over || game.st.next >= lv.items.length;
@@ -120,21 +161,32 @@ function refresh() {
   $('#bL').classList.toggle('warn', !!game.pv.L);
   $('#bR').classList.toggle('warn', !!game.pv.R);
   $('#bUndo').classList.toggle('stuck', game.stuck);
-  $('#bUndo').textContent = '↶ ' + t(game.stuck ? 'stuck' : 'undo');
+  $('#bUndo').innerHTML = `${icon('undo', 20)} ${t(game.stuck ? 'stuck' : 'undo')}`; $('#bUndo').disabled = false;
 }
 
-function start(i) { cur = i; day = null; open(LEVELS[i], name(i), t('ch' + chOf(i))); }
-function startDaily() { day = dayNo(); open(dailyLevel(day), t('daily'), ''); }
+function playMy(lv, code, mine) { run.leave(); day = null; my = { code, mine }; open(lv, t(mine ? 'myBox' : 'fromFriend'), ''); }
+function start(i) { run.leave(); my = null; cur = i; day = null; open(LEVELS[i], name(i), t('ch' + chOf(i))); }
+function startRun() { my = null; day = null; run.start(); }
+function resumeMid() { // 하던 자리에서 이어하기
+  const m = save.mid; if (!m) return false;
+  try {
+    if (m.k === 'run') { my = null; day = null; run.resume(m); return true; }
+    if (m.k === 'day' && m.i !== dayNo()) return false;
+    m.k === 'day' ? startDaily() : start(m.i); game.restore(m.g); return true;
+  } catch (e) { save.mid = null; store(); return false; }
+}
+function startDaily() { run.leave(); my = null; day = dayNo(); open(dailyLevel(day), t('daily'), ''); }
 function open(lv, a, b) {
-  curLv = lv; lv.teach = day == null && cur < 3;
-  show('play');
+  curLv = lv; if (!lv.endless) lv.teach = day == null && !my && cur < 3; undone = false;
+  show('play'); $('#play').classList.toggle('endless', !!lv.endless);
   $('#lvTitle b').textContent = a; $('#lvTitle span').textContent = b;
   const kinds = legend(lv);
   game.resize(); game.load(lv); fitBg();
+  if (lv.endless) return;
   // 처음 만나는 의뢰인 → 처음 보는 짐 설명
-  const fresh = (day == null && cur === 0 ? ['box'] : []).concat(kinds).filter(k => !save.seen[k]);
+  const fresh = (day == null && !my && cur === 0 ? ['box'] : []).concat(kinds).filter(k => !save.seen[k]);
   const c = chOf(cur);
-  if (day == null && !save.story['a' + c]) story('a', c, fresh);
+  if (day == null && !my && !save.story['a' + c]) story('a', c, fresh);
   else if (fresh.length) showKind(fresh[0], fresh.slice(1));
 }
 // 이 판에 나오는 특수한 짐: 아래에 늘 보이고, 누르면 설명이 다시 열린다
@@ -193,7 +245,9 @@ async function runDemo(cv, d) {
 }
 
 // ---------- 화면 전환과 배경 ----------
-function show(id) { for (const s of ['title', 'play', 'room']) $('#' + s).classList.toggle('off', s !== id); }
+function show(id) {
+  Sound.song(id === 'room' || id === 'maker' ? 'home' : id === 'play' && curLv.endless ? 'run' : id === 'play' && day == null && !my && chOf(cur) === 13 ? 'night' : 'main');
+  for (const s of ['title', 'play', 'room', 'maker']) $('#' + s).classList.toggle('off', s !== id); }
 // 그림 속 바닥선이 상자(가구) 바로 뒤에 오게 맞춘다
 const BG = { w: 1024, h: 1792, line: 0.67, x: [0, 0, 0, .5, .5, .3, 0, 0, 1, 0] };
 function setBg(n, floorY, tint) {
@@ -206,15 +260,15 @@ function setBg(n, floorY, tint) {
 }
 function fitBg() {
   if (!$('#play').classList.contains('off')) {
-    const L = game.layout(), [, n] = CH[day != null ? day % CH.length : chOf(cur)];
-    setBg(n, $('#cv').getBoundingClientRect().top + L.cy + curLv.h * L.c / 2 - 14);
+    const L = game.layout(), ch = curLv.endless ? run.run?.sent % CH.length || 0 : my ? my.code.length % CH.length : day != null ? day % CH.length : chOf(cur), [, n] = CH[ch];
+    setBg(n, $('#cv').getBoundingClientRect().top + L.cy + curLv.h * L.c / 2 - 14, curLv.endless ? '' : TINT[ch]);
   } else if (!$('#room').classList.contains('off')) layRoom();
   else setBg(0);
 }
 addEventListener('resize', () => setTimeout(fitBg, 0));
 function drawHam(cv, pose) {
   const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
-  hamster(g, pose, cv.width / 2, cv.height - 6, cv.height * 0.7);
+  hamster(g, pose, cv.width / 2, cv.height - 6, Math.min(cv.width, cv.height) * (save.hat ? 0.55 : 0.7));
 }
 
 // ---------- 첫 화면 ----------
@@ -223,19 +277,24 @@ function home() { show('title'); buildHome(); fitBg(); }
 function buildHome() {
   const n = nextOpen(), done = save.daily.last === dayNo();
   $('#title h1').textContent = t('title'); $('#title .tag').textContent = t('tag');
-  $('#bGo').innerHTML = `▶ ${t('cont')} <small>${name(n)}</small>`; $('#bGo').onclick = () => { tap(); start(n); };
-  $('#bDaily').innerHTML = `<i>📦</i><b>${t('daily')}</b><small>${done ? '✓ ' + t('doneToday') : streak() ? '🔥 ' + t('streak', { n: streak() }) : '★ +3'}</small>`;
+  const m = save.mid, mine = m && m.k === 'lv' && unlocked(m.i) ? m.i : null; // 하던 판이 있으면 그 자리부터
+  $('#bGo').innerHTML = `${icon('play', 22)} ${t('cont')} <small>${name(mine ?? n)}</small>`; $('#bGo').onclick = () => { tap(); if (mine == null || !resumeMid()) start(n); };
+  const B = save.run; $('#bRun').innerHTML = `<i>${icon('truck', 40)}</i><b>${t('run')}</b><small>${m?.k === 'run' ? t('resume') : B?.best ? t('bestN') + ' ' + B.best.toLocaleString('en-US') : t('runTag')}</small>`;
+  $('#bRun').classList.toggle('new', !B);
+  $('#bDaily').innerHTML = `<i>${icon('box', 34)}</i><b>${t('daily')}</b><small>${done ? '✓ ' + t('doneToday') : streak() ? icon('fire', 15) + t('streak', { n: streak() }) : '★ +3'}</small>`;
   $('#bDaily').classList.toggle('new', !done);
-  $('#bRoom').innerHTML = `<i>🏠</i><b>${t('house')}</b><small>★ ${wallet()}</small>`;
-  $('#bRoom').classList.toggle('new', canBuy());
+  $('#bRoom').innerHTML = `<i>${icon('house', 34)}</i><b>${t('house')}</b><small>★ ${wallet()}</small>`;
+  $('#bRoom').classList.toggle('new', canBuy() || album.hatBuyable());
+  $('#bGoal').innerHTML = `<i>${icon('stamp', 34)}</i><b>${t('goalsShort')}</b><small>${album.left() ? t('goalLeft', { n: album.left() }) : '✓ ' + t('doneToday')}</small>`; $('#bGoal').classList.toggle('new', album.canClaim());
+  $('#bMaker').innerHTML = `<i>${icon('pencil', 34)}</i><b>${t('maker')}</b><small>${t('makerTag')}</small>`;
   if (openCh == null) openCh = chOf(n);
   const g = $('#grid'); g.innerHTML = '';
-  CH.forEach(([icon], c) => {
+  CH.forEach(([pic], c) => {
     const got = Array.from({ length: PER }, (_, i) => save.stars[c * PER + i] || 0).reduce((a, b) => a + b, 0), lock = !unlocked(c * PER);
     const h = document.createElement('button'); h.className = 'ch' + (lock ? ' lock' : '') + (openCh === c ? ' open' : '');
-    h.innerHTML = `${portrait(c)}<span><b>${c + 1}. ${t('ch' + c)}</b><small>${lock ? '🔒' : `★ ${got}/${PER * 3}`}</small></span><canvas width="56" height="56"></canvas>`;
+    h.innerHTML = `${portrait(c)}<span><b>${c + 1}. ${t('ch' + c)}</b><small>${lock ? icon('lock', 16) : `★ ${got}/${PER * 3}`}</small></span><canvas width="56" height="56"></canvas>`;
     h.onclick = () => { tap(); openCh = openCh === c ? -1 : c; const y = $('#title').scrollTop; buildHome(); $('#title').scrollTop = y; };
-    g.appendChild(h); drawIcon(h.querySelector('canvas'), icon, 50);
+    g.appendChild(h); drawIcon(h.querySelector('canvas'), pic, 50);
     if (openCh !== c) return;
     const row = document.createElement('div'); row.className = 'row';
     for (let i = c * PER; i < c * PER + PER; i++) {
@@ -249,6 +308,10 @@ function buildHome() {
   });
 }
 const tap = () => { Sound.unlock(); Sound.play('click'); };
+function drawPieceOn(cv, it) { // 작은 칸에 짐 하나를 꽉 차게
+  const g = cv.getContext('2d'), cells = parseShape(it.s), [w, h] = dims(cells), c = Math.min((cv.width - 8) / w, (cv.height - 8) / (h + (it.t === 'balloon' ? 0.2 : 0)), cv.height * 0.8);
+  g.clearRect(0, 0, cv.width, cv.height); drawPiece(g, it.t, cells, (cv.width - w * c) / 2, (cv.height - h * c) / 2, c, false, false, { mood: 'idle', now: 1000 });
+}
 function drawIcon(cv, ty, cell) {
   const g = cv.getContext('2d'), W = cv.width; g.clearRect(0, 0, W, cv.height);
   if (ty === 'wall') {
@@ -265,7 +328,7 @@ let room = 0;
 const canBuy = () => { const w = wallet(); return ROOMS.some((R, r) => R.items.some((f, i) => !save.house[r + '-' + i] && f.cost <= w)); };
 function openRoom() { show('room'); buildRoom(); }
 function buildRoom() {
-  $('#wallet').textContent = '★ ' + wallet();
+  $('#wallet').textContent = '★ ' + wallet(); $('#bHat').innerHTML = hatIcon(save.hat || 'helmet'); $('#bHat').classList.toggle('new', album.hatBuyable());
   $('#roomTip').textContent = t('houseTip');
   $('#tabs').innerHTML = ROOMS.map((R, r) => `<button class="${r === room ? 'on' : ''}" data-r="${r}">${t('r' + r)}<small>${R.items.filter((_, i) => save.house[r + '-' + i]).length}/${R.items.length}</small></button>`).join('');
   $$('#tabs button').forEach(b => { b.onclick = () => { tap(); room = +b.dataset.r; buildRoom(); }; });
@@ -308,7 +371,7 @@ setInterval(() => { // 방 안을 돌아다니는 햄스터
   const hop = go ? Math.abs(Math.sin(now / 90)) * 4 : now < hamUntil ? Math.abs(Math.sin(now / 130)) * 12 : 0;
   cv.style.transform = `translate(${innerWidth / 2 + (hamX - 50) * hamW / 100 - s / 2}px, ${-hop}px) scaleX(${go && d > 0 ? -1 : 1})`;
   const pose = now < hamUntil ? hamMood : now % 4000 < 150 ? 'idle_blink' : 'idle';
-  if (cv.dataset.p !== pose) { const g = cv.getContext('2d'); g.clearRect(0, 0, 300, 300); if (hamster(g, pose, 150, 292, 200)) cv.dataset.p = pose; }
+  if (hamDrawn !== pose) { const g = cv.getContext('2d'); g.clearRect(0, 0, 300, 300); if (hamster(g, pose, 150, 292, 165)) hamDrawn = pose; }
 }, 50);
 $('#roomHam').onclick = () => { Sound.unlock(); Sound.play('rot'); hamMood = Math.random() < 0.5 ? 'cheer' : 'carry'; hamUntil = performance.now() + 1300; };
 
@@ -326,7 +389,9 @@ function settings() {
 }
 function texts() { // 고정 글자
   document.body.style.setProperty('--warn', JSON.stringify(t('warn')));
-  $('#bReset').textContent = '↻ ' + t('reset');
+  $('#bReset').innerHTML = `${icon('redo', 18)} ${t('reset')}`;
+  $('#bSet').innerHTML = icon('gear', 26); $('#bHint').innerHTML = icon('bulb', 27); $('#bBack').innerHTML = $('#bRoomBack').innerHTML = $('#bMkBack').innerHTML = icon('menu', 24);
+  for (const [id, k] of [['bSet', 'settings'], ['bHint', 'hint'], ['bBack', 'list'], ['bRoomBack', 'list'], ['bMkBack', 'list'], ['bHat', 'hats'], ['bL', 'tiltL'], ['bR', 'tiltR'], ['bDrop', 'dropIn'], ['bSkip', 'skipIt']]) $('#' + id).setAttribute('aria-label', t(k));
 }
 
 // ---------- 창 ----------
@@ -344,6 +409,10 @@ $('#layer').addEventListener('click', e => {
   else if (a === 'retry') game.restart();
   else if (a === 'undo') game.undo();
   else if (a === 'menu') { openCh = null; home(); }
+  else if (a === 'run') startRun();
+  else if (a === 'maker') maker.open();
+  else if (a === 'reply') maker.open();
+  else if (a === 'friend') playMy(gift, gift.code, false);
 });
 let toastT = 0;
 function toast(msg) {
@@ -351,7 +420,7 @@ function toast(msg) {
   clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2200);
 }
 
-$('#bBack').onclick = () => { tap(); openCh = null; home(); };
+$('#bBack').onclick = () => { tap(); openCh = null; run.leave(); home(); };
 $('#bRoomBack').onclick = () => { tap(); home(); };
 $('#bDaily').onclick = () => { tap(); startDaily(); };
 $('#bRoom').onclick = () => { tap(); openRoom(); };
@@ -359,7 +428,14 @@ $('#bSet').onclick = () => { tap(); settings(); };
 $('#bL').onclick = () => { Sound.unlock(); game.doTilt(-1); };
 $('#bR').onclick = () => { Sound.unlock(); game.doTilt(1); };
 $('#bDrop').onclick = () => { Sound.unlock(); game.doDrop(); };
-$('#bUndo').onclick = () => game.undo();
+$('#bUndo').onclick = () => { if (curLv.endless) run.undo(); else if (game.undo()) undone = true; };
+$('#bGoal').onclick = () => { tap(); album.open('goal'); };
+$('#bMaker').onclick = () => { tap(); maker.open(); };
+$('#bMkBack').onclick = () => { tap(); home(); };
+$('#bHat').onclick = () => { tap(); album.closet(); };
+$('#bSkip').onclick = () => run.skip();
+$('#bSend').onclick = () => { Sound.unlock(); run.send(); };
+$('#bRun').onclick = () => { tap(); if (save.mid?.k === 'run') resumeMid(); else startRun(); };
 $('#bReset').onclick = () => game.restart();
 $('#bHint').onclick = () => {
   tap();
@@ -374,12 +450,38 @@ $('#bHint').onclick = () => {
   e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash');
 };
 addEventListener('pointerdown', () => Sound.unlock());
+// 휴대폰의 뒤로 가기: 창이 열려 있으면 닫고, 놀이 중이면 첫 화면으로
+function goBack() {
+  const layer = $('#layer');
+  if (!layer.classList.contains('off')) {
+    const b = layer.querySelector('[data-a="close"], [data-a="more"], [data-a="menu"], [data-a="undo"], [data-a="retry"]') ; if (b) b.click(); return true; // 도구 고르기처럼 꼭 골라야 하는 창은 그대로
+  }
+  if (!$('#title').classList.contains('off')) return false;
+  $('#bBack').onclick(); return true;
+}
+history.pushState({ g: 1 }, '');
+addEventListener('popstate', () => { if (goBack()) history.pushState({ g: 1 }, ''); else history.back(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') goBack(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 texts(); home();
+// 친구가 보낸 판: 주소의 ?m= (형식을 하나하나 확인한 것만)
+let gift = null;
+{
+  const code = new URLSearchParams(location.search).get('m'), lv = decode(code);
+  if (code) history.replaceState({ g: 1 }, '', location.pathname);
+  if (lv) setTimeout(() => {
+    const s = solve(lv, 40000); if (!s) { toast(t('mkNo')); return; }
+    gift = { ...lv, par: s.tilts, code };
+    modal(`<canvas class="ham" width="260" height="260"></canvas><h2>${t('giftBox')}</h2><p>${t('giftSay', { n: s.tilts })}</p><div class="btns"><button class="btn" data-a="close">${t('later')}</button><button class="btn main" data-a="friend">${t('mkPlay')}</button></div>`);
+    drawHam($('#layer .ham'), 'carry');
+  }, 300);
+  else if (code) toast(t('badLink'));
+}
 artReady.then(ok => { // 그림이 오면 이미 그려 둔 작은 아이콘도 다시
   if (!ok) return;
   if (!$('#play').classList.contains('off')) legend(curLv); else if (!$('#title').classList.contains('off')) buildHome();
 });
 
 // 테스트용
-window.__tp = { start, startDaily, dailyLevel, dayNo, solve: () => game.autoSolve(), game, LEVELS, DAILY, save, store, home, openRoom, showKind, story, settings, Sound, wallet, get lv() { return curLv; } };
+window.__tp = { start, startDaily, dailyLevel, dayNo, solve: () => game.autoSolve(), game, LEVELS, DAILY, save, store, home, openRoom, startRun, resumeMid, run, album, maker, showKind, story, settings, Sound, wallet, get lv() { return curLv; } };

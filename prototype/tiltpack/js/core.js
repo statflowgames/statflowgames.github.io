@@ -1,8 +1,10 @@
 // 규칙 엔진 — 브라우저와 Node(생성기·검증기) 양쪽에서 쓴다. DOM 없음.
 // 격자: x 0..W-1 (왼→오), y 0..H-1 (위→아래). 입구는 맨 윗줄 [ex, ex+ew-1].
 
-export const T = { BOX: 'box', HEAVY: 'heavy', GLASS: 'glass', SOFT: 'soft', BALLOON: 'balloon', STICKY: 'sticky', BALL: 'ball' };
+export const T = { BOX: 'box', HEAVY: 'heavy', GLASS: 'glass', SOFT: 'soft', BALLOON: 'balloon', STICKY: 'sticky', BALL: 'ball', CAT: 'cat', KEY: 'key', BASKET: 'basket' };
 // heavy: 옆으로 안 미끄러짐 · balloon: 늘 반대로(위로, 기운 반대쪽으로) · sticky: 처음 멈춘 자리에 붙음 · ball: 옆 아래가 비면 굴러 들어감
+// cat: 기울여도 한 칸만 걸어감 · key: 자물쇠(level.locks)에 닿으면 자물쇠가 모두 사라짐 · basket: 위에서 떨어진 한 칸짜리 짐을 하나 품음(p.in = 바구니 번호)
+// level.brk: 유리가 깨지는 칸 수를 바꿈(끝없는 이사 도구)
 export const BREAK_DIST = 3; // 유리가 한 번에 이만큼 움직이면 깨짐
 
 // 모양: 'xy xy ...' 문자열 → [[x,y],...] (왼쪽 위 0,0 기준)
@@ -40,19 +42,21 @@ export function initState(level) {
     placed: [], // {i, t, cells, x, y}
     broken: null, // 깨진 짐 번호
     tilts: 0,
+    opened: false, // 자물쇠가 열렸나
   };
 }
 export function clone(st) {
-  return { lv: st.lv, next: st.next, broken: st.broken, why: st.why, tilts: st.tilts,
-    placed: st.placed.map(p => ({ i: p.i, t: p.t, cells: p.cells, sk: p.sk, x: p.x, y: p.y, fix: p.fix })) };
+  return { lv: st.lv, next: st.next, broken: st.broken, why: st.why, tilts: st.tilts, opened: st.opened,
+    placed: st.placed.map(p => ({ i: p.i, t: p.t, cells: p.cells, sk: p.sk, x: p.x, y: p.y, fix: p.fix, in: p.in })) };
 }
 
 function grid(st, skip = -1) {
-  const { w, h, walls = [] } = st.lv;
+  const { w, h, walls = [], locks } = st.lv;
   const g = new Array(w * h).fill(-1);
   for (const s of walls) g[+s[1] * w + +s[0]] = -2;
+  if (locks && !st.opened) for (const s of locks) g[+s[1] * w + +s[0]] = -3;
   st.placed.forEach((p, k) => {
-    if (k === skip) return;
+    if (k === skip || p.in != null) return;
     for (const [cx, cy] of p.cells) g[(p.y + cy) * w + p.x + cx] = k;
   });
   return g;
@@ -84,7 +88,7 @@ export function drop(st, rot, x, rec = true) {
   st.next++;
   const steps = [];
   settle(st, 0, 1, steps, 'down', -1, rec);
-  if (me.t === T.STICKY) me.fix = 1;
+  if (me.t === T.STICKY && me.in == null) me.fix = 1;
   return { ok: true, steps };
 }
 
@@ -115,6 +119,7 @@ function settle(st, gx, gy, steps, phase, roll, rec) {
     }
     for (const [cx, cy] of p.cells) g[(p.y + cy) * w + p.x + cx] = -1;
     p.x += dx; p.y += dy;
+    if (p.t === T.BASKET) for (const q of st.placed) if (q.in === k) { q.x = p.x; q.y = p.y; }
     for (const [cx, cy] of p.cells) g[(p.y + cy) * w + p.x + cx] = k;
     return true;
   };
@@ -125,15 +130,19 @@ function settle(st, gx, gy, steps, phase, roll, rec) {
     const order = st.placed.map((p, k) => k).sort((a, b) => lead(st.placed[b], gx, gy) - lead(st.placed[a], gx, gy));
     for (const k of order) {
       const p = st.placed[k];
-      if (p.fix || (sideways && p.t === T.HEAVY)) continue;
+      if (p.fix || p.in != null || (sideways && (p.t === T.HEAVY || (p.t === T.CAT && dist[k])))) continue;
       const up = p.t === T.BALLOON ? -1 : 1;
       if (step(p, k, gx * up, gy * up)) { dist[k]++; moved = true; }
+      else if (!sideways && up > 0 && p.cells.length === 1 && p.t !== T.BASKET && p.y + 1 < h) { // 빈 바구니 위의 한 칸짜리 → 쏙
+        const b = g[(p.y + 1) * w + p.x];
+        if (b >= 0 && st.placed[b].t === T.BASKET && !st.placed.some(q => q.in === b)) { g[p.y * w + p.x] = -1; p.in = b; p.y++; moved = true; }
+      }
     }
     if (!moved && !sideways) { // 멈춘 공은 옆 아래가 비어 있으면 굴러 들어간다
       for (const k of order) {
         const p = st.placed[k];
-        if (p.t !== T.BALL) continue;
-        for (const d of [roll, -roll]) if (free(p.x + d, p.y) && free(p.x + d, p.y + 1)) { step(p, k, d, 0); moved = true; break; }
+        if (p.t !== T.BALL || p.in != null) continue;
+        for (const d of [roll, -roll]) if (free(p.x + d, p.y) && free(p.x + d, p.y + 1) && step(p, k, d, 0)) { moved = true; break; }
         if (moved) break;
       }
     }
@@ -153,8 +162,8 @@ function settle(st, gx, gy, steps, phase, roll, rec) {
   };
   let broke = null;
   st.placed.forEach((p, k) => {
-    if (broke != null || p.t !== T.GLASS) return;
-    if (dist[k] >= BREAK_DIST) {
+    if (broke != null || p.t !== T.GLASS || p.in != null) return;
+    if (dist[k] >= (st.lv.brk || BREAK_DIST)) {
       const u = [...under(p)];
       const soft = u.some(v => typeof v === 'number' && (st.placed[v].t === T.SOFT || st.placed[v].t === T.BALLOON));
       if (!soft) { broke = k; st.why = { k: 'far', dist: dist[k], side: sideways }; }
@@ -163,12 +172,18 @@ function settle(st, gx, gy, steps, phase, roll, rec) {
   if (broke == null && !sideways) {
     // 무거운 짐이 유리 바로 위에 있으면 깨짐
     st.placed.forEach((p, k) => {
-      if (broke != null || p.t !== T.HEAVY) return;
+      if (broke != null || p.t !== T.HEAVY || p.in != null) return;
       for (const v of under(p)) if (typeof v === 'number' && st.placed[v].t === T.GLASS) { broke = v; st.why = { k: 'heavy' }; break; }
     });
   }
   if (broke != null) st.broken = broke;
   steps.push({ phase, frames, broken: broke });
+  // 열쇠가 자물쇠에 닿으면 모두 열리고, 세로로 멈춘 뒤라면 위의 짐이 다시 내려앉는다
+  if (broke == null && st.lv.locks && !st.opened && st.placed.some(p => p.t === T.KEY && p.in == null && p.cells.some(([cx, cy]) =>
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const x = p.x + cx + a, y = p.y + cy + b; return x >= 0 && x < w && y >= 0 && y < h && g[y * w + x] === -3; })))) {
+    st.opened = true; steps[steps.length - 1].unlock = true;
+    if (!sideways) settle(st, 0, 1, steps, 'down', roll, rec);
+  }
 }
 function lead(p, gx, gy) {
   let m = -1e9;
@@ -178,7 +193,7 @@ function lead(p, gx, gy) {
 
 // 상태 키 (검증기용)
 export function key(st) {
-  return st.next + '|' + st.placed.map(p => p.x + ',' + p.y + ',' + p.sk).join(';');
+  return st.next + (st.opened ? 'o' : '') + '|' + st.placed.map(p => p.x + ',' + p.y + ',' + p.sk).join(';');
 }
 
 // 가능한 모든 행동
@@ -248,5 +263,5 @@ export function canWin(from, limit = 6000) {
 // 좌우를 뒤집은 판 (공이 없는 판은 풀이도 그대로 뒤집힌다)
 export function mirror(lv) {
   const flip = s => { const c = parseShape(s), w = dims(c)[0]; return norm(c.map(([x, y]) => [w - 1 - x, y])).map(p => p.join('')).join(' '); };
-  return { ...lv, ex: lv.w - lv.ex - lv.ew, walls: (lv.walls || []).map(s => `${lv.w - 1 - +s[0]}${s[1]}`), items: lv.items.map(it => ({ ...it, s: flip(it.s) })) };
+  return { ...lv, ex: lv.w - lv.ex - lv.ew, walls: (lv.walls || []).map(s => `${lv.w - 1 - +s[0]}${s[1]}`), ...(lv.locks ? { locks: lv.locks.map(s => `${lv.w - 1 - +s[0]}${s[1]}`) } : {}), items: lv.items.map(it => ({ ...it, s: flip(it.s) })) };
 }
