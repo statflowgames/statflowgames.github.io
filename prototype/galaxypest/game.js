@@ -59,7 +59,7 @@ const COLORS = { mosquito: '#ff5d73', fly: '#2de2a6', ladybug: '#e63946', firefl
   bombardier: '#ffcc33', nest: '#c8a070', termite: '#f5e6c8', flea: '#d0684a', butterfly: '#ff9ad8', scorpion: '#ffb347', stag: '#ff8c42',
   hornet: '#ffa000', ant: '#ff5a4a', diver: '#7fe0ff', jewel: '#ffffff' };
 
-// 새 판 (2.0): opts.daily 오늘의 도전, opts.endless 무한 모드 바로 시작
+// 새 판 (2.0): opts.daily 오늘의 도전, opts.endless 무한 모드 바로 시작, opts.sec 시작 섹터(0부터), opts.plan 미리 정한 월드 순서
 function newGame(opts = {}) {
   G.diff = DIFF;
   // 레벨업 카드 뽑기용 난수 (오늘의 도전은 날짜로 정해진 순서)
@@ -71,7 +71,7 @@ function newGame(opts = {}) {
   Object.assign(G, { shake: 0, flash: 0, score: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, loop: 0, pendingLv: 0, time: 0,
     revived: false, vaxDoubled: false, endless: !!opts.endless, daily: !!opts.daily, prep: false, arm: false, rerolls: 0, newShips: [],
     bulletT: 0, btCd: 0, realDt: 0, bolts: [], evoBanner: null, hitStop: 0, dmgNums: [],
-    sec: opts.endless ? Run.N : 0, part: 0, plan: Run.plan(opts.daily), runCounted: false, dailyGot: 0, bossDmg: 0 });
+    sec: opts.endless ? Run.N : opts.sec || 0, startSec: opts.endless ? 0 : opts.sec || 0, part: 0, plan: opts.plan || Run.plan(opts.daily), runCounted: false, dailyGot: 0, bossDmg: 0 });
   // 고른 방역선의 보정 (ships.js) → 연구소 (lab.js)
   Ships.setup(G.p);
   Lab.startRun(); Lab.apply(G.p);
@@ -163,7 +163,7 @@ function stageCleared() {
   G.phase = 'cleared'; G.clearT = S.boss ? 5 : 3.2;
   Gimmick.cur = null;
   // 보스를 잡은 월드는 다음 판부터 출동 목록에 들어감 (오늘의 도전은 제외)
-  if (S.boss && !G.daily) { Save.unlock((G.world + 1) * 3 + 1); Save.flush(); }
+  if (S.boss && !G.daily) { Save.unlock((G.world + 1) * 3 + 1); if (!G.endless) Save.reach(G.diff, G.sec + 1); Save.flush(); }
   Ships.check(true); // 보스를 잡아 새 방역선 조건을 채웠으면 알림
   Missions.add('stage');
 }
@@ -174,7 +174,8 @@ function showEnding() {
   // 어려움을 처음 깨면 악몽 난이도가 열림 (결과 화면에 한 줄)
   G.nightmareNew = !G.daily && G.diff === 'hard' && !nightmareOpen();
   if (!G.daily) Save.clear(G.diff);
-  Lab.earn(50);
+  // 엔딩 보너스는 지나온 섹터만큼 (마지막 섹터만 되풀이해서 모으는 것보다 한 판을 다 하는 게 낫게)
+  Lab.earn(Math.round(50 * (Run.N - (G.startSec || 0)) / Run.N));
   Ships.check(true);
   const isBest = recordRun(true);
   Sound.music('title'); Sound.play('clear');
@@ -319,7 +320,7 @@ function dropItem(x, y, kind) {
 function gainXp(v) {
   const p = G.p; p.xp += v * (p.xpMul || 1);
   while (p.xp >= p.xpNext) { p.xp -= p.xpNext; p.level++; p.xpNext = nextXp(p.xpNext); G.pendingLv++; }
-  Missions.best('level', p.level);
+  Missions.best('level', p.level - (G.startSec ? Run.START_LV[G.startSec] - 1 : 0)); // 보급받은 레벨은 임무에 세지 않음
 }
 const bonusPts = () => Math.round((1000 + (G.dl || 0) * 200) * D().score);
 // 레벨업 카드 3장: 무기·보조 장비 (weapons.js). 처음 고르는 '출동 준비'는 새 무기만
@@ -336,6 +337,11 @@ function upgradeChoices() {
 }
 function applyUpgrade(u) {
   const p = G.p; u.apply(p); p.lv[u.id] = (p.lv[u.id] || 0) + 1;
+  // 중간 섹터부터 시작: 첫 무기를 고르면 나머지 무기·장비를 보급
+  if (G.arm && G.startSec) {
+    Arms.supply(p, G.startSec, u.id.split(':')[1]);
+    text(p.x, p.y - 34, t('startLv', { n: p.level }), '#ffd23f', 16); ring(p.x, p.y, '#ffd23f', 90); part(p.x, p.y, '#ffd23f', 24, 200, 4); Sound.play('chest');
+  }
   G.pendingLv--; if (G.arm) G.arm = false; else G.prep = false; Sound.play('select');
   G.state = 'play';
 }

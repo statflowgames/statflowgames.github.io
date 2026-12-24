@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 
 const UI = {
-  screens: ['title', 'dex', 'sel', 'rank', 'langSel', 'lv', 'pause', 'over', 'ending', 'lab', 'shipInfo'],
+  screens: ['title', 'dex', 'sel', 'rank', 'langSel', 'lv', 'pause', 'over', 'ending', 'lab', 'shipInfo', 'startSel'],
   show(id) { this.screens.forEach(s => { $(s).hidden = s !== id; }); },
   hud(on) { $('pauseBtn').hidden = !on; $('bombBtn').hidden = !on; },
   showLevelUp(choices) {
@@ -95,6 +95,23 @@ function startGame(opts = {}) {
   G.parts = []; G.items = []; G.texts = []; G.pb = [];
   newGame(opts);
   UI.show(null); UI.hud(true);
+}
+// 시작 지점 고르기: 깬 섹터가 있으면 어느 섹터부터 할지 묻고, 없으면 바로 처음부터
+function pickStart(begin = startGame) {
+  const max = Save.startMax(DIFF);
+  if (!max) { begin({}); return; }
+  Sound.init(); Sound.play('select');
+  const plan = Run.plan(false), box = $('startList'); box.innerHTML = '';
+  for (let s = 0; s < Run.N; s++) {
+    const open = s <= max, b = document.createElement('button');
+    b.className = 'startrow' + (s === max ? ' far' : ''); b.disabled = !open;
+    b.innerHTML = `<div><small>SECTOR ${s + 1}</small><b>${open ? WORLDS[plan[s]].title : '???'}</b></div>` +
+      `<span class="st">${!open ? '🔒' : s ? t('startLv', { n: Run.START_LV[s] }) : t('startFirst')}</span>`;
+    b.onclick = () => { $('startSel').hidden = true; begin({ sec: s, plan }); };
+    box.appendChild(b);
+  }
+  $('startHint').textContent = max < Run.N - 1 ? t('startLock') : t('startHint');
+  $('startSel').hidden = false;
 }
 function toTitle() {
   G.state = 'title'; G.p = null; G.boss = null; G.phase = 'waves'; G.shake = 0; G.flash = 0; G.daily = false;
@@ -224,10 +241,11 @@ function loadFonts() {
 function openRank(diff) { Ranking.open(diff); }
 
 // ---- 이벤트 ----
-$('startBtn').onclick = () => startGame();
+$('startBtn').onclick = () => pickStart();
+$('startClose').onclick = () => { $('startSel').hidden = true; };
 $('dailyBtn').onclick = () => { Sound.init(); startGame({ daily: true }); };
 // 게임 오버 뒤 다시 시작은 쉬는 지점이라 전면 광고 차례인지 확인한다 (ads.js AdPolicy)
-$('retryBtn').onclick = () => Ads.atBreak(() => startGame({ daily: G.daily }));
+$('retryBtn').onclick = () => (G.daily ? Ads.atBreak(() => startGame({ daily: true })) : pickStart(o => Ads.atBreak(() => startGame(o))));
 $('restartBtn').onclick = () => Ads.atBreak(() => startGame());
 // 광고 보고 부활: 끝까지 보면 그 자리에서 이어서
 $('reviveBtn').onclick = async () => {
@@ -289,7 +307,7 @@ document.addEventListener('visibilitychange', () => {
 // 안드로이드 뒤로 가기 (앱에서만): 열린 창 닫기 → 게임 중이면 일시정지/계속 → 결과 화면이면 타이틀 → 타이틀이면 앱 종료
 const NativeApp = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App;
 if (NativeApp) NativeApp.addListener('backButton', () => {
-  const open = ['shipInfo', 'lab', 'dex', 'sel', 'rank', 'langSel'].find(id => !$(id).hidden);
+  const open = ['startSel', 'shipInfo', 'lab', 'dex', 'sel', 'rank', 'langSel'].find(id => !$(id).hidden);
   if (open) $(open).hidden = true;
   else if (G.state === 'play' || G.state === 'paused') UI.togglePause();
   else if (G.state === 'over' || G.state === 'ending') toTitle();

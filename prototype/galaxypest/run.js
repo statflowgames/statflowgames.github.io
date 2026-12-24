@@ -10,6 +10,9 @@ const Run = {
   DL: [0, 5, 10, 15, 21],
   BOSS_HP: [520, 1050, 1750, 2500, 3800],
   CHIEF_HP: [90, 230, 400, 600, 820],
+  // 중간 섹터부터 시작할 때 채워 주는 레벨과 진화 수 (처음부터 했을 때 그 섹터에 도착하는 평균. 2026-12-24 자동 조종으로 잼)
+  START_LV: [1, 10, 15, 20, 23],
+  START_EVO: [0, 0, 0, 1, 1],
   // 열린 월드 수 (본부 제외 9개 중). 처음에는 3개
   openCount() { return Math.min(9, Math.max(3, Math.floor((Save.unlocked - 1) / 3))); },
   shuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; },

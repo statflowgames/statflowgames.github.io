@@ -93,6 +93,21 @@ const Arms = {
     return picks;
   },
 
+  // 중간 섹터부터 시작: 고른 무기와 그 짝 장비를 먼저 키우고, 나머지는 레벨업 카드처럼 무작위로 채운다
+  supply(p, sec, main) {
+    const evo = Run.START_EVO[sec];
+    // 보스 보급 상자로 받았을 레벨(섹터마다 1)까지 더한다. 진화는 상자 하나를 쓴다
+    let n = Run.START_LV[sec] - 1 + sec - evo;
+    const give = c => { if (!c) return; c.apply(p); p.lv[c.id] = (p.lv[c.id] || 0) + 1; n--; };
+    if (n > 0 && !p.ps[EVO[main]]) give(this.card('p', EVO[main]));
+    while (n > 0 && p.w[main] < W_MAX) { give(this.card('w', main)); if (n > 0) give(this.choices(p, 1)[0]); }
+    while (n > 0) { const c = this.choices(p, 1)[0]; if (!c) break; give(c); }
+    for (let i = 0; i < evo; i++) { const id = this.evolvable(p)[0]; if (id) p.ev[id] = true; }
+    p.level = Run.START_LV[sec];
+    for (let i = 1; i < p.level; i++) p.xpNext = nextXp(p.xpNext);
+    p.hp = p.hpMax;
+  },
+
   // ---- 쏘기 (매 프레임) ----
   update(p, dt) {
     const D = this.D(p), rm = this.rateMul(p), cm = this.coolMul(p), ar = this.area(p);

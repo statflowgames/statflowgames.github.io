@@ -147,3 +147,5 @@ I18N.en.passives = {
 };
 // 2.0: 무기 체계에 맞춘 기체 설명
 (() => { const S = I18N["en"].ships; S.spray[2] = "Every weapon works equally well"; S.hive[2] = "Starts with Bee Drones"; S.hive[3] = "+1 drone · drone damage +30%"; S.harpoon[3] = "Level-ups add pierce & power to the sprayer · thick harpoons"; S.harpoon[4] = "Fire rate -25% · sprayer gains no streams"; S.bomber[5] = "Conquer the Pest Core on Normal or higher"; })();
+// 2.0: 시작 섹터 고르기
+Object.assign(I18N["en"].ui, {"startSel": "Where do you want to start?", "startHint": "Starting later gives you weapons and levels up front", "startFirst": "From the start", "startLv": "Lv {n} supplied", "startLock": "Beat a sector boss to start from the next sector"});

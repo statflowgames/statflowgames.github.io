@@ -61,7 +61,7 @@ const firstStage = key => { const s = STAGES.find(s => s.featured === key || s.b
 
 // 진행 저장: 열린 스테이지, 만난 해충
 const Save = (() => {
-  const d = { unlocked: 1, seen: {}, cleared: {}, runs: 0 };
+  const d = { unlocked: 1, seen: {}, cleared: {}, runs: 0, sec: {} };
   try { Object.assign(d, JSON.parse(localStorage.getItem('bugbuster.save') || '{}')); } catch (e) {}
   return {
     get unlocked() { return d.unlocked; },
@@ -69,6 +69,14 @@ const Save = (() => {
     get runs() { return d.runs || 0; },
     addRun() { d.runs = (d.runs || 0) + 1; this.flush(); },
     unlock(n) { if (n > d.unlocked) { d.unlocked = Math.min(STORY, n); this.flush(); } },
+    // 시작할 수 있는 가장 먼 섹터 (0부터, 난이도별). 섹터 보스를 잡으면 다음 섹터부터 시작할 수 있다
+    startMax(diff) {
+      if (d.cleared[diff]) return Run.N - 1;
+      // 이 기능이 없던 때의 기록: 4번째 월드 보스까지 잡았으면 쉬움·보통은 다 열어 준다
+      const old = d.unlocked >= 13 && (diff === 'easy' || diff === 'normal') ? Run.N - 1 : 0;
+      return Math.min(Run.N - 1, Math.max(old, (d.sec || {})[diff] || 0));
+    },
+    reach(diff, s) { d.sec = d.sec || {}; if (s > (d.sec[diff] || 0)) { d.sec[diff] = Math.min(Run.N - 1, s); this.flush(); } },
     // 30스테이지(엔딩)까지 깬 난이도
     clear(diff) { d.cleared[diff] = 1; this.flush(); },
     isCleared: diff => !!d.cleared[diff],
