@@ -21,6 +21,15 @@ const P = {
   play: `<path d="M9 5l17 11L9 27z" fill="#fff8ec"/>`,
   trash: `<path d="M7 10h18l-2 18H9z" fill="#c9d3d8"/><path d="M4 9h24M12 9V5h8v4M13 14v10M19 14v10" fill="none"/>`,
   check: `<path d="M5 17l7 7L27 8" fill="none" stroke="#4e9a4b" stroke-width="5"/>`,
+  boss: `<path d="M4 25L2 9l7 6 7-11 7 11 7-6-2 16z" fill="#ffd34f"/><path d="M5 25h22v4H5z" fill="#ff8d7a"/><circle cx="16" cy="18.500" r="2.400" fill="#ff7f98" stroke-width="1.600"/>`,
+  // 합체 도구
+  f_gate: `<path d="M4 13h24v16H4z" fill="#e9a75b"/><path d="M4 13L1 5M28 13l3-8" fill="none" stroke-width="4"/><path d="M9 3v7M16 3v7M23 3v7M6 8l3 3 3-3M13 8l3 3 3-3M20 8l3 3 3-3" fill="none" stroke="#e0783f" stroke-width="2.400"/><path d="M12 21h8" fill="none" stroke="#fff1d2" stroke-width="3"/>`,
+  f_spring: `<circle cx="16" cy="17" r="12" fill="#8fd06a"/><path d="M22 14a7 7 0 1 0 1 6" fill="none" stroke="#fff8ec" stroke-width="3.400"/><path d="M24 8v7h-7z" fill="#fff8ec" stroke-width="1.600"/><path d="M13 2h6" fill="none" stroke-width="3.400"/>`,
+  f_jewel: `<path d="M8 7h16l6 8-14 14L2 15z" fill="#7fd6f2"/><path d="M2 15h28M8 7l4 8 4 14 4-14 4-8M12 15l4-8 4 8" fill="none" stroke-width="1.800"/><path d="M27 2v5M24.500 4.500h5" fill="none" stroke="#ffb400"/>`,
+  f_armor: `<path d="M16 2l12 5v9c0 8-6 12-12 14C10 28 4 24 4 16V7z" fill="#6cc0ea"/><path d="M11 9h10l-1.500 7a3.500 3.500 0 0 1-7 0zM16 19v5M12.500 24.500h7" fill="#eefaff"/>`,
+  f_feast: `<path d="M3 21h26a13 9 0 0 1-26 0z" fill="#ff8d7a"/><path d="M5 21c0-13 22-13 22 0z" fill="#fff1d2"/><circle cx="12" cy="16" r="2.200" fill="#8fd06a" stroke-width="1.600"/><circle cx="19" cy="14.500" r="2.200" fill="#ffd34f" stroke-width="1.600"/><path d="M11 6c-2-2 2-3 0-5M20 6c-2-2 2-3 0-5" fill="none"/>`,
+  f_lens: `<circle cx="16" cy="13" r="10.500" fill="#cdb7f5"/><path d="M9 26h14l3 4H6z" fill="#e9a75b"/><path d="M10 11c1-3 3-4 5-4" fill="none" stroke="#fff" stroke-width="2.600"/><path d="M17 12l1.500 2.500 2.800.4-2 2 .5 2.800-2.800-1.300-2.500 1.300.5-2.800-2-2 2.700-.4z" fill="#ffd34f" stroke-width="1.400"/>`,
+  f_magnet: `<path d="M4 4h8v12a4 4 0 0 0 8 0V4h8v12a12 12 0 0 1-24 0z" fill="#ff7f98"/><path d="M4 4h8v6H4zM20 4h8v6h-8z" fill="#fff8ec"/><path d="M16 9c-3-2-2-5 0-3 2-2 3 1 0 3z" fill="#e8574c" stroke-width="1.400"/>`,
   // 도구
   power: `<path d="M8 13c-5 0-5-7 0-7 1-4 7-4 8 0 1-4 7-4 8 0 5 0 5 7 0 7z" fill="#fff1d2"/><path d="M7 13h18l-3 15H10z" fill="#ff8d7a"/><path d="M13 14l1 13M19 14l-1 13" fill="none"/>`,
   door: `<path d="M5 13h22v15H5z" fill="#e9a75b"/><path d="M2 8l7 5M30 8l-7 5" fill="none" stroke-width="4"/><path d="M16 3v14M12 13l4 5 4-5" fill="none" stroke="#e0783f" stroke-width="3"/>`,

@@ -5,6 +5,7 @@ export const T = { BOX: 'box', HEAVY: 'heavy', GLASS: 'glass', SOFT: 'soft', BAL
 // snow: 눈덩이 둘이 맞닿아 멈추면 하나로 합쳐져 눈사람이 됨(한 칸이 빔, p.in = 눈사람이 된 눈덩이 번호). 눈사람은 더 합쳐지지 않음
 // heavy: 옆으로 안 미끄러짐 · balloon: 늘 반대로(위로, 기운 반대쪽으로) · sticky: 처음 멈춘 자리에 붙음 · ball: 옆 아래가 비면 굴러 들어감
 // cat: 기울여도 한 칸만 걸어감 · key: 자물쇠(level.locks)에 닿으면 자물쇠가 모두 사라짐 · basket: 위에서 떨어진 한 칸짜리 짐을 하나 품음(p.in = 바구니 번호)
+// item.b = -1/+1: 덜컹길 — 그 짐이 자리를 잡으면 트럭이 덜컹해서 상자가 저절로 그쪽으로 한 번 기운다(기울인 횟수에는 안 들어감)
 // level.brk: 유리가 깨지는 칸 수를 바꿈(끝없는 이사 도구)
 export const BREAK_DIST = 3; // 유리가 한 번에 이만큼 움직이면 깨짐
 
@@ -90,6 +91,10 @@ export function drop(st, rot, x, rec = true) {
   const steps = [];
   settle(st, 0, 1, steps, 'down', -1, rec);
   if (me.t === T.STICKY && me.in == null) me.fix = 1;
+  if (item.b && st.broken == null) {
+    const at = steps.length; settle(st, item.b, 0, steps, item.b < 0 ? 'left' : 'right', item.b, rec); steps[at].bump = item.b;
+    if (st.broken == null) settle(st, 0, 1, steps, 'down', item.b, rec);
+  }
   return { ok: true, steps };
 }
 
@@ -273,5 +278,5 @@ export function canWin(from, limit = 6000) {
 // 좌우를 뒤집은 판 (공이 없는 판은 풀이도 그대로 뒤집힌다)
 export function mirror(lv) {
   const flip = s => { const c = parseShape(s), w = dims(c)[0]; return norm(c.map(([x, y]) => [w - 1 - x, y])).map(p => p.join('')).join(' '); };
-  return { ...lv, ex: lv.w - lv.ex - lv.ew, walls: (lv.walls || []).map(s => `${lv.w - 1 - +s[0]}${s[1]}`), ...(lv.locks ? { locks: lv.locks.map(s => `${lv.w - 1 - +s[0]}${s[1]}`) } : {}), items: lv.items.map(it => ({ ...it, s: flip(it.s) })) };
+  return { ...lv, ex: lv.w - lv.ex - lv.ew, walls: (lv.walls || []).map(s => `${lv.w - 1 - +s[0]}${s[1]}`), ...(lv.locks ? { locks: lv.locks.map(s => `${lv.w - 1 - +s[0]}${s[1]}`) } : {}), items: lv.items.map(it => ({ ...it, s: flip(it.s), ...(it.b ? { b: -it.b } : {}) })) };
 }

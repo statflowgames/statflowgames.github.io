@@ -1,17 +1,17 @@
-import { LEVELS, DAILY } from './levels.js?v=1224005634';
-import { Game, drawPiece } from './game.js?v=1224005634';
-import { seasonOf, dress } from './season.js?v=1224005634';
-import { artReady, bgUrl, hamster, sprite, hatIcon, setCrew, loadCrew } from './art.js?v=1224005634';
-import { Sound, Buzz } from './audio.js?v=1224005634';
-import { parseShape, dims, mirror, solve } from './core.js?v=1224005634';
-import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1224005634';
-import { portrait } from './people.js?v=1224005634';
-import { ROOMS, furniture } from './house.js?v=1224005634';
-import { icon } from './icons.js?v=1224005634';
-import { CREW } from './endless.js?v=1224005634';
-import { makeRun } from './run.js?v=1224005634';
-import { makeAlbum } from './album.js?v=1224005634';
-import { makeMaker, decode } from './maker.js?v=1224005634';
+import { LEVELS, DAILY } from './levels.js?v=1224100335';
+import { Game, drawPiece, bumpSign } from './game.js?v=1224100335';
+import { seasonOf, dress } from './season.js?v=1224100335';
+import { artReady, bgUrl, hamster, sprite, hatIcon, setCrew, loadCrew } from './art.js?v=1224100335';
+import { Sound, Buzz } from './audio.js?v=1224100335';
+import { parseShape, dims, mirror, solve } from './core.js?v=1224100335';
+import { t, LANGS, setLang, lang, detect } from './i18n.js?v=1224100335';
+import { portrait } from './people.js?v=1224100335';
+import { ROOMS, furniture } from './house.js?v=1224100335';
+import { icon } from './icons.js?v=1224100335';
+import { CREW } from './endless.js?v=1224100335';
+import { makeRun } from './run.js?v=1224100335';
+import { makeAlbum } from './album.js?v=1224100335';
+import { makeMaker, decode } from './maker.js?v=1224100335';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -38,9 +38,9 @@ setLang(save.set.lang || detect()); applySettings();
 // ---------- 장과 짐 설명 ----------
 const CH = [ // 짐 그림, 배경
   ['box', 0], ['heavy', 1], ['glass', 2], ['soft', 3], ['wall', 4], ['balloon', 6], ['sticky', 7], ['ball', 8], ['box', 9], ['box', 5],
-  ['cat', 6], ['key', 9], ['basket', 7], ['box', 3], ['box', 5], ['snow', 0],
+  ['cat', 6], ['key', 9], ['basket', 7], ['box', 3], ['box', 5], ['snow', 0], ['bump', 4],
 ].slice(0, Math.ceil(LEVELS.length / PER)); // 만들어 둔 판까지만
-const TINT = { 10: '#ffe6ee', 11: '#e6e0ff', 12: '#e9f7dc', 13: '#a9b6ea', 14: '#fff0d8', 15: '#cfe4fb' }; // 뒤쪽 장은 같은 방을 다른 시간의 빛으로
+const TINT = { 10: '#ffe6ee', 11: '#e6e0ff', 12: '#e9f7dc', 13: '#a9b6ea', 14: '#fff0d8', 15: '#cfe4fb', 16: '#dff0d2' }; // 뒤쪽 장은 같은 방을 다른 시간의 빛으로
 const B = (ty, s, x, y) => ({ t: ty, s, x, y });
 const one = ty => ({ t: ty, s: '00' });
 const DEMO = {
@@ -61,9 +61,10 @@ const DEMO = {
   basket: [{ w: 2, h: 3, ex: 0, placed: [B('basket', '00', 0, 2)], items: [one('glass')], acts: 'DR' }],
 };
 DEMO.snow = [{ w: 3, h: 3, ex: 0, items: [one('snow'), one('snow')], acts: 'DD' }, { w: 3, h: 3, ex: 0, placed: [B('snow', '00', 0, 2), B('snow', '00', 2, 2)], items: [], acts: 'R' }];
+DEMO.bump = [{ w: 3, h: 3, ex: 0, placed: [B('box', '00', 0, 2)], items: [{ ...one('box'), b: 1 }, one('box')], acts: 'DD' }];
 DEMO.balloon[1] = { w: 3, h: 3, ex: 0, placed: [B('balloon', '00', 0, 1), B('box', '00', 0, 0)], items: [], acts: '' };
 const TYPES = ['heavy', 'glass', 'soft', 'balloon', 'sticky', 'ball', 'cat', 'key', 'basket', 'snow'];
-const kindsIn = lv => TYPES.filter(ty => (lv.endless ? run.run.types.includes(ty) : lv.items.some(it => it.t === ty))).concat(lv.walls.length ? ['wall'] : []);
+const kindsIn = lv => TYPES.filter(ty => ((lv.endless && !lv.only && run.run.types.includes(ty)) || lv.items.some(it => it.t === ty))).concat(lv.walls.length ? ['wall'] : [], lv.bump || lv.items.some(it => it.b) ? ['bump'] : []);
 
 const chOf = i => Math.min(CH.length - 1, Math.floor(i / PER));
 const name = i => `${chOf(i) + 1}-${i % PER + 1}`;
@@ -143,7 +144,7 @@ function winDaily(st, info) {
   drawHam($('#layer .ham'), 'cheer');
 }
 
-const app = { $, $$, t, game, save, store, modal: h => modal(h), toast: m => toast(m), Sound, Buzz, drawHam: (c, p, w, n) => drawHam(c, p, w, n), packed: l => album.packed(l), setCrew: k => { setCrew(k).then(() => { hamDrawn = ''; }); }, season: f => dress($('#season'), f ? { fall: f } : season), xmasBox: () => season?.box, portrait, showKind: k => showKind(k), openBox: (lv, a) => open(lv, a, ''), setBox: lv => { curLv = lv; legend(lv); fitBg(); }, goal: (k, n) => album.goal(k, n), beginRun: d => startRun(d), dayNo: () => dayNo(), wallet: () => wallet(), show: id => { show(id); fitBg(); }, onHat: () => { hamDrawn = ''; },
+const app = { $, $$, t, game, save, store, modal: h => modal(h), toast: m => toast(m), Sound, Buzz, drawHam: (c, p, w, n) => drawHam(c, p, w, n), packed: l => album.packed(l), setCrew: k => { setCrew(k).then(() => { hamDrawn = ''; }); }, season: f => dress($('#season'), f ? { fall: f } : season), xmasBox: () => season?.box, portrait, showKind: k => showKind(k), openBox: (lv, a) => open(lv, a, ''), setBox: lv => { curLv = lv; legend(lv); fitBg(); }, goal: (k, n) => album.goal(k, n), befriend: (i, n) => album.friends.add(i, n), openAlbum: k => album.open(k), clearMode: () => { my = null; day = null; }, sendPic: (c, x, u) => sendPic(c, x, u), beginRun: d => startRun(d), dayNo: () => dayNo(), wallet: () => wallet(), show: id => { show(id); fitBg(); }, onHat: () => { hamDrawn = ''; },
   drawIcon: (c, k, n) => drawIcon(c, k, n), drawPieceOn: (c, it) => drawPieceOn(c, it), playMy: (lv, code, mine) => playMy(lv, code, mine) };
 let season = seasonOf();
 const album = makeAlbum(app), run = makeRun(app), maker = makeMaker(app);
@@ -215,7 +216,7 @@ function legend(lv) {
 let more = [];
 function story(ab, c, rest = []) {
   save.story[ab + c] = 1;
-  if (ab === 'b') save.bonus += 5;
+  if (ab === 'b') { save.bonus += 5; album.friends.add(c, 1); }
   store(); more = rest;
   modal(`<div class="who">${portrait(c, ab === 'a' ? 'ask' : 'thanks')}</div><h2>${ab === 'a' ? `${c + 1}. ${t('ch' + c)}` : t('moveDone')}</h2><p class="say">${t(ab + c)}</p>
     ${ab === 'b' ? `<p class="gift">★ ${t('gift', { n: 5 })}</p>` : ''}
@@ -253,7 +254,7 @@ async function runDemo(cv, d) {
 
 // ---------- 화면 전환과 배경 ----------
 function show(id) {
-  Sound.song(id === 'room' || id === 'maker' ? 'home' : id === 'play' && curLv.endless ? 'run' : id === 'play' && day == null && !my && chOf(cur) === 13 ? 'night' : season?.song || 'main');
+  Sound.song(id === 'room' || id === 'maker' ? 'home' : id === 'play' && curLv.endless ? (run.run?.flash ? 'flash' : 'run') : id === 'play' && day == null && !my && chOf(cur) === 13 ? 'night' : season?.song || 'main');
   for (const s of ['title', 'play', 'room', 'maker']) $('#' + s).classList.toggle('off', s !== id); }
 // 그림 속 바닥선이 상자(가구) 바로 뒤에 오게 맞춘다
 const BG = { w: 1024, h: 1792, line: 0.67, x: [0, 0, 0, .5, .5, .3, 0, 0, 1, 0] };
@@ -294,7 +295,7 @@ function buildHome() {
   $('#bDaily').innerHTML = `<i>${icon('box', 34)}</i><b>${t('daily')}</b><small>${done ? '✓ ' + t('doneToday') : streak() ? icon('fire', 15) + t('streak', { n: streak() }) : '★ +3'}</small>`;
   $('#bDaily').classList.toggle('new', !done);
   $('#bRoom').innerHTML = `<i>${icon('house', 34)}</i><b>${t('house')}</b><small>★ ${wallet()}</small>`;
-  $('#bRoom').classList.toggle('new', canBuy() || album.hatBuyable());
+  $('#bRoom').classList.toggle('new', canBuy() || (album.friends.visitor() != null && !album.friends.visited()) || album.hatBuyable());
   $('#bGoal').innerHTML = `<i>${icon('stamp', 34)}</i><b>${t('goalsShort')}</b><small>${album.left() ? t('goalLeft', { n: album.left() }) : '✓ ' + t('doneToday')}</small>`; $('#bGoal').classList.toggle('new', album.canClaim());
   $('#bMaker').innerHTML = `<i>${icon('pencil', 34)}</i><b>${t('maker')}</b><small>${t('makerTag')}</small>`;
   if (openCh == null) openCh = chOf(n);
@@ -318,6 +319,14 @@ function buildHome() {
     g.appendChild(row);
   });
 }
+async function sendPic(c, text, url) { // 그림을 보낸다. 그림을 못 보내는 기기는 글과 주소만
+  try {
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/png')), file = new File([blob], 'hammy.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: text + '\n' + url }); return; }
+    if (navigator.share) { await navigator.share({ title: t('title'), text, url }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text + '\n' + url); toast(t('bragCopied')); } catch { prompt(t('brag'), text + ' ' + url); }
+}
 const tap = () => { Sound.unlock(); Sound.play('click'); };
 function drawPieceOn(cv, it) { // 작은 칸에 짐 하나를 꽉 차게
   const g = cv.getContext('2d'), cells = parseShape(it.s), [w, h] = dims(cells), c = Math.min((cv.width - 8) / w, (cv.height - 8) / (h + (it.t === 'balloon' ? 0.2 : 0)), cv.height * 0.8);
@@ -330,6 +339,7 @@ function drawIcon(cv, ty, cell) {
     if (!sprite(g, 'wall', (W - n) / 2, (W - n) / 2, n, n)) { g.fillStyle = '#5a3216'; g.beginPath(); g.roundRect(W * .14, W * .14, W * .72, W * .72, W * .1); g.fill(); }
     return;
   }
+  if (ty === 'bump') { bumpSign(g, W / 2, W / 2, W * 0.42, 1); return; }
   const c = ty === 'balloon' ? cell * 0.86 : cell; // 풍선은 매듭 자리를 남긴다
   drawPiece(g, ty, [[0, 0]], (W - c) / 2, (W - cell) / 2, c, false);
 }
@@ -357,6 +367,7 @@ function buildRoom() {
     };
     box.appendChild(b);
   });
+  const v = album.friends.visitor(), V = $('#visit'); V.classList.toggle('off', v == null || room !== 0); if (v != null) { V.innerHTML = portrait(v) + (album.friends.visited() ? '' : '<b>♥</b>'); V.classList.toggle('new', !album.friends.visited()); }
   layRoom();
 }
 function layRoom() {
@@ -366,6 +377,7 @@ function layRoom() {
     const f = ROOMS[room].items[+b.dataset.i], w = f.w * rw / 100, h = w / f.ratio, u = rw / 100;
     b.style.cssText = `width:${w}px;height:${h}px;left:${W / 2 + (f.x - 50) * u - w / 2}px;top:${y + f.y * u * 1.25 - h}px;z-index:${f.rug ? 1 : f.y < 0 ? 0 : 10 + f.y}`;
   });
+  const V = $('#visit'), vs = rw * 0.23; V.style.width = V.style.height = vs + 'px'; V.style.left = W / 2 + 31 * rw / 100 - vs / 2 + 'px'; V.style.top = Math.max(66, y - rw * 0.41 - vs) + 'px'; // 거실 오른쪽 벽의 창문
   const cv = $('#roomHam'), s = rw * 0.3;
   cv.style.width = cv.style.height = s + 'px'; cv.style.top = y + 34 * u100(rw) * 1.25 - s + 'px';
   hamW = rw;
@@ -384,6 +396,8 @@ setInterval(() => { // 방 안을 돌아다니는 햄스터
   const pose = now < hamUntil ? hamMood : now % 4000 < 150 ? 'idle_blink' : 'idle';
   if (hamDrawn !== pose) { const g = cv.getContext('2d'); g.clearRect(0, 0, 300, 300); if (hamster(g, pose, 150, 292, 165)) hamDrawn = pose; }
 }, 50);
+$('#visit').onclick = () => { Sound.unlock(); const V = $('#visit'); V.classList.remove('wig'); void V.offsetWidth; V.classList.add('wig'); hamMood = 'cheer'; hamUntil = performance.now() + 1500;
+  if (album.friends.greet()) { Sound.play('buy'); Buzz.go(20); toast(t('visitHi')); buildRoom(); } else { Sound.play('pal'); toast(t('visitAgain')); } };
 $('#roomHam').onclick = () => { Sound.unlock(); Sound.play('rot'); hamMood = Math.random() < 0.5 ? 'cheer' : 'carry'; hamUntil = performance.now() + 1300; };
 
 // ---------- 설정 ----------

@@ -1,6 +1,6 @@
 // 그림 불러오기와 짐·햄스터 그리기. 그림이 아직 없거나 못 불러오면 false 를 돌려주고, game.js 가 코드 그림으로 대신한다.
-import { MAP } from './art-map.js?v=1224005634';
-export const ART_V = '1224005634';
+import { MAP } from './art-map.js?v=1224100335';
+export const ART_V = '1224100335';
 const url = f => new URL(`../art/${f}?v=${ART_V}`, import.meta.url).href;
 export const picUrl = f => url(f);
 export const bgUrl = ch => url(`bg_${ch + 1}.webp`);

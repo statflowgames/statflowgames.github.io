@@ -1,9 +1,9 @@
 // 캔버스 판: 상자 그리기, 애니메이션, 입력.
-import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1224005634';
-import * as Art from './art.js?v=1224005634';
-import { Sound, Buzz } from './audio.js?v=1224005634';
-import { pals } from './endless.js?v=1224005634';
-import { t as tr, lang, FONT } from './i18n.js?v=1224005634';
+import { T, initState, clone, drop, tilt, isWin, parseShape, rotateCells, spawnXs, dims, solve, canWin, rotations } from './core.js?v=1224100335';
+import * as Art from './art.js?v=1224100335';
+import { Sound, Buzz } from './audio.js?v=1224100335';
+import { pals } from './endless.js?v=1224100335';
+import { t as tr, lang, FONT } from './i18n.js?v=1224100335';
 
 const COL = {
   box: { f: '#d9a46a', d: '#b07c45', l: '#efc794' },
@@ -233,6 +233,7 @@ export class Game {
       if (steps[0]?.frames.length || true) { segs.push({ t: 'move', a: cur, b: to, d: 110 }); cur = to; }
     }
     for (const s of steps) {
+      if (s.bump) segs.push({ t: 'bump', b: s.bump, pos: cur, d: 190 });
       const want = s.phase === 'left' ? -Math.PI / 2 : s.phase === 'right' ? Math.PI / 2 : 0;
       if (want !== ang) { segs.push({ t: 'rot', a: ang, b: want, d: 210, pos: cur }); ang = want; }
       s.frames.forEach((f, i) => {
@@ -257,6 +258,7 @@ export class Game {
       else if (s.t === 'move') { A.pos = s.a.map((p, j) => { const q = s.b[j] || p; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }); }
       else if (s.t === 'land' && !s.done) { s.done = true; this.sfx(s.phase === 'down' ? 'thud' : 'slide'); A.pos = s.pos; if (s.phase === 'down') for (const k of s.moved) this.squash[k] = now; }
       else if (s.t === 'break' && !s.done) { s.done = true; A.pos = s.pos; this.burst(s.k, s.pos); this.sfx('glass'); this.buzz([70, 40, 90]); this.shake = 0.5; }
+      else if (s.t === 'bump' && !s.done) { s.done = true; A.pos = s.pos; A.ang = 0; this.sfx('bump'); this.buzz([25, 30, 45]); this.shake = 0.4; if (this.L) this.pop(tr('bumpPop'), this.L.cx, this.L.cy - this.L.c * 0.4, '#ffd84d', 30); }
       else if (s.t === 'unlock' && !s.done) { s.done = true; A.pos = s.pos; this.lockT = now; this.sfx('unlock'); this.buzz([20, 40, 30]); }
       if (k < 1) return;
       A.i++; A.t0 = now;
@@ -315,7 +317,7 @@ export class Game {
   layout() {
     const { w, h } = this.level, m = Math.max(w, h);
     if (this.demo) { // 카드 속 작은 상자
-      if (/[LR]/.test(this.level.acts || '')) { // 돌아가는 모서리까지 들어오게
+      if (/[LR]/.test(this.level.acts || '') || this.level.items.some(i => i.b)) { // 돌아가는 모서리까지 들어오게
         const c = Math.min(this.W / (m * 1.45), this.H / (m * 1.3 + 0.9));
         return { c, cx: this.W / 2, cy: this.H - m * 0.67 * c };
       }
@@ -502,6 +504,10 @@ export class Game {
     }
     g.restore();
 
+    // 덜컹 표지판: 이 짐을 넣으면 상자가 그쪽으로 기운다
+    const bd = idle && this.level.items[this.st.next]?.b;
+    if (bd) { const r = Math.min(c * 0.42, 24) * (1 + Math.sin(now / 160) * 0.06), x = L.cx + bd * Math.min(halfW + r * 0.2, this.W / 2 - r * 1.4 - 4); bumpSign(g, x, cy - h * c / 2 - c * 0.75, r, bd); }
+
     // 떠오르는 말
     this.pops = this.pops.filter(p => now - p.t0 < 950);
     for (const p of this.pops) {
@@ -536,14 +542,14 @@ export class Game {
       g.font = `14px ${FONT[lang()] || FONT.ko}`; g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillStyle = 'rgba(62,47,37,.65)';
       g.fillText(dark ? `${tr('next')}  ? ? ?` : q.length ? tr('next') : tr('lastItem'), 14, 32);
-      const sh = q.map(it => { const cells = parseShape(it.s); return [it.t, cells, ...dims(cells), it.gold]; });
-      const cols = sh.reduce((a, b) => a + b[2], 0), gap = 9;
+      const sh = q.map(it => { const cells = parseShape(it.s); return [it.t, cells, ...dims(cells), it.gold, it.b]; });
+      const cols = sh.reduce((a, b) => a + b[2] + (b[5] ? 1.1 : 0), 0), gap = 9;
       const qc = Math.min(17, (this.W - 36 - Math.max(50, 24 + g.measureText(tr('next')).width) - gap * sh.length) / Math.max(1, cols));
       let qx = Math.max(50, 24 + g.measureText(tr('next')).width);
-      sh.forEach(([t, cells, pw, ph, gold], i) => {
+      sh.forEach(([t, cells, pw, ph, gold, b], i) => {
         g.globalAlpha = i === 0 ? 1 : 0.8;
         drawPiece(g, t, cells, qx, 32 - ph * qc / 2, qc, false, true); if (gold) goldMark(g, cells, qx, 32 - ph * qc / 2, qc, now);
-        qx += pw * qc + gap;
+        qx += pw * qc + gap; if (b) { bumpSign(g, qx + qc * 0.35, 32, qc * 0.62, b); qx += qc * 1.1; }
       });
       g.globalAlpha = 1;
     }
@@ -552,20 +558,20 @@ export class Game {
   // 햄스터 일꾼: 기우는 쪽 반대편에서 밀고, 상황에 따라 표정이 바뀐다
   drawHamster(g, now, cx, floor, halfW, c, ang) {
     const seg = this.anim?.segs[this.anim.i], tilting = this.anim && this.anim.segs.some(s => s.t === 'rot');
-    if (tilting) { const r = this.anim.segs.find(s => s.t === 'rot'); this.hamSide = r.b < 0 ? 1 : -1; } // 왼쪽으로 기울이려면 오른쪽에서 민다
+    if (tilting) { const r = this.anim.segs.find(s => s.t === 'rot'); if (!this.anim.segs.some(s => s.t === 'bump')) this.hamSide = r.b < 0 ? 1 : -1; } // 왼쪽으로 기울이려면 오른쪽에서 민다
     const side = this.hamSide ?? (this.hamSide = 1);
     const rest = (this.W - (this.level.w * c + c * 0.4)) / 2; // 상자가 서 있을 때 옆 자리
     const hw = Math.max(46, Math.min(rest + 2, c * 1.75, 120));
-    const push = tilting && (ang !== 0 || seg?.t === 'rot');
+    const jolt = this.anim && this.anim.segs.some(s => s.t === 'bump'), push = tilting && !jolt && (ang !== 0 || seg?.t === 'rot');
     const want = side * (halfW + hw * (push ? 0.47 : 0.5));
     if (this.hamX == null || this.hamLv !== this.level) { this.hamX = want; this.hamLv = this.level; }
     this.hamX += (want - this.hamX) * 0.35;
     const run = Math.abs(want - this.hamX) > hw * 0.6;
     const broke = this.st.broken != null && !this.anim;
-    const pose = broke ? 'surprised' : this.won ? 'cheer' : run || push ? (Math.floor(now / 150) % 2 ? 'push_a' : 'push_b')
+    const pose = broke || jolt ? 'surprised' : this.won ? 'cheer' : run || push ? (Math.floor(now / 150) % 2 ? 'push_a' : 'push_b')
       : now < (this.pointT || 0) ? 'point' : this.stuck ? 'stuck' : !this.anim && this.pv.dropWhy ? 'surprised'
       : now % 4300 < 140 ? 'idle_blink' : 'idle';
-    const hop = this.won ? Math.abs(Math.sin(now / 170)) * hw * 0.22 : run ? Math.abs(Math.sin(now / 70)) * 5 : 0;
+    const hop = this.won ? Math.abs(Math.sin(now / 170)) * hw * 0.22 : run ? Math.abs(Math.sin(now / 70)) * 5 : jolt ? Math.abs(Math.sin(now / 60)) * 9 : 0;
     g.fillStyle = 'rgba(120,70,25,.18)'; g.beginPath(); g.ellipse(cx + this.hamX, floor, hw * 0.42, hw * 0.07, 0, 0, 7); g.fill();
     Art.hamster(g, pose, cx + this.hamX, floor + 2 - hop, hw, side < 0);
   }
@@ -620,6 +626,11 @@ function goldMark(g, cells, x, y, c, now) { // 황금 짐: 별 딱지와 반짝�
   g.save(); g.translate(X, Y); g.rotate(Math.sin(now / 500) * 0.15); g.beginPath();
   for (let i = 0; i < 10; i++) { const q = i % 2 ? r * 0.52 : r, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
   g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#8a4b00'; g.lineWidth = Math.max(1.5, c * 0.06); g.stroke(); g.fillStyle = '#ffdf3d'; g.fill(); g.restore();
+}
+export function bumpSign(g, x, y, r, dir) { // 노란 표지판: 기우는 쪽 화살표
+  g.save(); g.translate(x, y); g.rotate(Math.PI / 4); const q = r * 0.82; rr(g, -q, -q, q * 2, q * 2, r * 0.3);
+  g.fillStyle = '#ffd34f'; g.fill(); g.strokeStyle = '#6b3f1f'; g.lineWidth = Math.max(1.4, r * 0.13); g.stroke(); g.rotate(-Math.PI / 4); g.scale(dir < 0 ? -1 : 1, 1);
+  g.lineWidth = Math.max(1.6, r * 0.2); g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(-r * 0.55, r * 0.22); g.lineTo(-r * 0.25, -r * 0.18); g.lineTo(0, r * 0.18); g.lineTo(r * 0.5, -r * 0.1); g.moveTo(r * 0.2, -r * 0.32); g.lineTo(r * 0.55, -r * 0.12); g.lineTo(r * 0.36, r * 0.24); g.stroke(); g.restore();
 }
 function drawLock(g, x, y, n) {
   g.fillStyle = '#7a4a86'; rr(g, x, y, n, n, n * 0.16); g.fill(); g.fillStyle = '#a878b8'; rr(g, x + n * .07, y + n * .07, n * .86, n * .86, n * .12); g.fill();
