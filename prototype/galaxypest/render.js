@@ -327,7 +327,7 @@ const Render = (() => {
     drawTells(e);
     pj(e.x, e.y);
     c.save(); c.translate(e.x, e.y);
-    if (e.ghost) c.globalAlpha = 0.25;
+    if (e.ghost) c.globalAlpha = 0.45;
     if (e.rotate && (e.vx || e.vy)) c.rotate(Math.atan2(e.vy, e.vx) - Math.PI / 2);
     if (e.flash > 0) c.scale(1.15, 1.15);
     e.def.draw(c, G.time + e.x * 0.01, e);
@@ -351,7 +351,7 @@ const Render = (() => {
     // 등장할 때 멀리서 다가오듯 작게 → 크게
     if (b.entering) { const k = 0.55 + 0.45 * Math.max(0, Math.min(1, (b.y + 90) / 240)); c.scale(k, k); }
     if (b.flash > 0) c.scale(1.04, 1.04);
-    if (b.ghost) c.globalAlpha = 0.3;
+    if (b.ghost) c.globalAlpha = 0.45;
     b.def.draw(c, G.time, b);
     c.globalAlpha = 1;
     if (b.flash > 0) { c.globalAlpha = 0.35; Art.ell(c, 0, 0, b.r, b.r * 1.1, 0, '#fff'); c.globalAlpha = 1; }
@@ -489,7 +489,8 @@ const Render = (() => {
     if (G.bulletT > 0) { c.fillStyle = 'rgba(120,190,255,0.08)'; c.fillRect(0, 0, G.W, G.H); }
     for (const d of dronePos()) { pj(d.x, d.y); c.translate(d.x, d.y); Art.drone(c, G.time); }
     unpj();
-    if (p.inv > 0 && Math.floor(p.inv * 12) % 2 === 0) return;
+    // 무적 시간: 완전히 사라지지 않고 반투명으로만 깜빡인다 (기체 위치를 놓치지 않게)
+    const dim = p.inv > 0 && Math.floor(p.inv * 8) % 2 === 0 ? 0.55 : 1;
     pj(p.x, p.y);
     c.globalCompositeOperation = 'lighter';
     const fl = 0.85 + 0.15 * Math.sin(G.time * 40);
@@ -498,7 +499,7 @@ const Render = (() => {
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     // 좌우로 움직이면 기체가 기울어짐 (돌면서 폭이 줄어드는 것처럼)
     const tl = p.tilt || 0;
-    c.save(); c.translate(p.x, p.y); c.rotate(tl * 0.16); c.scale(1 - Math.abs(tl) * 0.24, 1); Ships.cur.draw(c, G.time);
+    c.save(); c.translate(p.x, p.y); c.rotate(tl * 0.16); c.scale(1 - Math.abs(tl) * 0.24, 1); c.globalAlpha = dim; Ships.cur.draw(c, G.time); c.globalAlpha = 1;
     if (Math.abs(tl) > 0.15) { c.globalCompositeOperation = 'lighter'; Art.ell(c, -Math.sign(tl) * 9, 2, 6, 10, 0, `rgba(255,255,255,${0.12 * Math.abs(tl)})`); c.globalCompositeOperation = 'source-over'; }
     c.restore();
     if (p.shield > 0) {
@@ -509,10 +510,18 @@ const Render = (() => {
     Art.ell(c, p.x, p.y, 3.5, 3.5, 0, '#ff2d75'); Art.ell(c, p.x, p.y, 1.8, 1.8, 0, '#fff');
     unpj();
   }
+  // 먹는 것은 모두 파란 빛을 두른다 (해충·적 탄과 한눈에 구분되게)
+  function pickupGlow(it) {
+    const small = it.kind === 'xp', r = small ? 16 : it.kind === 'xpBig' ? 23 : 21, k = 0.75 + 0.25 * Math.sin(G.time * 6 + it.x);
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.7 * k; c.drawImage(glowOf('#2f8dff'), -r, -r, r * 2, r * 2);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    if (it.kind === 'heart' || it.kind === 'bomb') { c.strokeStyle = `rgba(150,210,255,${0.55 + 0.35 * k})`; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 15, 0, TAU2); c.stroke(); }
+  }
   function drawItems() {
     for (const it of G.items) {
       pj(it.x, it.y);
       c.save(); c.translate(it.x, it.y);
+      pickupGlow(it);
       if (it.kind === 'heart') { Art.ell(c, 0, 0, 12, 12, 0, 'rgba(255,77,109,0.2)'); Art.heart(c, G.time, 1.2 + Math.sin(G.time * 8) * 0.1); }
       else if (it.kind === 'bomb') Art.bombItem(c, G.time);
       else if (it.kind === 'chest') drawChest(it);
@@ -541,7 +550,7 @@ const Render = (() => {
     const p = G.p, W = G.W;
     // 경험치 바
     c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(0, 0, W, 5);
-    c.fillStyle = '#c6ff4d'; c.fillRect(0, 0, W * (p.xp / p.xpNext), 5);
+    c.fillStyle = '#4aa8ff'; c.fillRect(0, 0, W * (p.xp / p.xpNext), 5);
     txt(fmt(G.score), 12, 22, 20, '#fff');
     const where = `LV ${p.level}   ${Run.label()}${G.daily ? ' 📅' : ''}`;
     txt(where, 12, 42, 11, '#c6ff4d', 'left', FB);
@@ -621,6 +630,13 @@ const Render = (() => {
     if (G.flash > 0) { c.fillStyle = `rgba(255,255,255,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, W, H); }
   }
 
+  // 한 물체를 그리다 오류가 나도 나머지는 계속 그린다. 바뀐 투명도·합성 방식도 원래대로 돌린다
+  let warned = false;
+  function safe(fn, a) {
+    c.save();
+    try { fn(a); } catch (e) { if (!warned) { warned = true; console.error('draw error', e); } }
+    c.restore(); unpj(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
   R.draw = function () {
     const s = R.scale * dpr;
     // 캔버스 전체를 먼저 지운다 (흔들릴 때 드러나는 가장자리나 반올림으로 남는 줄에 이전 그림이 남지 않게)
@@ -632,12 +648,12 @@ const Render = (() => {
     Gimmick.under(c);
     drawShadows();
     drawItems();
-    for (const e of G.enemies) drawEnemy(e);
-    if (G.boss) drawBoss(G.boss);
-    drawBullets();
-    drawPlayer();
-    drawParts();
-    Gimmick.over(c);
+    for (const e of G.enemies) safe(drawEnemy, e);
+    if (G.boss) safe(drawBoss, G.boss);
+    safe(drawBullets);
+    safe(drawPlayer);
+    safe(drawParts);
+    safe(() => Gimmick.over(c));
     drawHud();
     drawOverlays();
   };

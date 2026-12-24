@@ -6,7 +6,8 @@ const Sprites = (() => {
   const S = {}, imgs = {};
   S.get = n => imgs[n] || null;
   // 아무것도 그리지 않는 캔버스: 원래 코드 그림을 '계산만' 돌려서 꼬리 위치 같은 값을 계속 갱신시킨다
-  const NOP = new Proxy(function () {}, { get: () => NOP, apply: () => NOP, set: () => true });
+  // 숫자로 쓰이면(c.globalAlpha *= 0.5 같은 코드) 1로 친다. 안 그러면 오류가 나서 그 프레임의 나머지 그림이 전부 빠진다
+  const NOP = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 1 : NOP), apply: () => NOP, set: () => true });
   // 가운데 정렬로 그리기. size = 그림의 긴 변이 차지할 크기(논리 픽셀)
   S.blit = function (c, sp, size) {
     const im = sp.im, k = size / Math.max(im.width, im.height), w = im.width * k, h = im.height * k;
@@ -23,7 +24,7 @@ const Sprites = (() => {
   function living(kind, key, orig, size) {
     const flap = FLY.has(key), base = `${kind}_${key}`, pick = VAR[key];
     return (c, t, e) => {
-      if (orig) orig(NOP, t, e);
+      if (orig) { try { orig(NOP, t, e); } catch (err) { if (!S.warned) { S.warned = true; console.error('sprite calc', key, err); } } }
       let sp = imgs[base];
       if (pick && e) { const v = pick(e); if (v && imgs[`${base}_${v}`]) sp = imgs[`${base}_${v}`]; }
       const a = Math.sin(t * (flap ? 26 : 5)) * (flap ? 0.035 : 0.025);
@@ -53,7 +54,9 @@ const Sprites = (() => {
       Art.pollen = (c, t, isBig) => {
         const s = (isBig && imgs.item_pollenBig) || imgs.item_pollen;
         if (!s) return S.codePollen(c, t, isBig);
-        c.save(); c.rotate(t * 1.5); S.blit(c, s, isBig ? 20 : 13); c.restore();
+        c.save(); c.rotate(t * 1.5); S.blit(c, s, isBig ? 24 : 17); c.restore();
+        // 흰 테두리: 적 탄(흰 속 + 색 테두리)과 반대 모양이라 바로 구분된다
+        c.strokeStyle = '#ffffff'; c.lineWidth = 1.4; c.beginPath(); c.arc(0, 0, isBig ? 11.8 : 8.3, 0, Math.PI * 2); c.stroke();
       };
     } else if (name === 'item_heart') Art.heart = (c, t, s = 1) => S.blit(c, sp, 20 * s);
     else if (name === 'item_bomb') Art.bombItem = (c, t) => { c.save(); c.translate(0, Math.sin(t * 4) * 1.5); S.blit(c, sp, 24); c.restore(); };

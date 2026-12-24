@@ -67,7 +67,7 @@ const GIMMICKS = [
       for (const o of g.objs) {
         Render.pj(o.x, o.y);
         const gr = c.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
-        gr.addColorStop(0, 'rgba(170,160,190,0.75)'); gr.addColorStop(1, 'rgba(170,160,190,0)');
+        gr.addColorStop(0, 'rgba(170,160,190,0.42)'); gr.addColorStop(1, 'rgba(170,160,190,0)');
         c.fillStyle = gr; c.fillRect(o.x - o.r, o.y - o.r, o.r * 2, o.r * 2);
       }
       Render.unpj();
@@ -75,8 +75,8 @@ const GIMMICKS = [
   {
     update() {},
     over(g, c) {
-      const p = G.p, k = Render.pk(p.y), x = Render.px(p.x, p.y), r = (150 + Math.sin(G.time * 2) * 8) * k, gr = c.createRadialGradient(x, p.y, r * 0.45, x, p.y, r);
-      gr.addColorStop(0, 'rgba(4,18,8,0)'); gr.addColorStop(1, 'rgba(4,18,8,0.9)');
+      const p = G.p, k = Render.pk(p.y), x = Render.px(p.x, p.y), r = (230 + Math.sin(G.time * 2) * 8) * k, gr = c.createRadialGradient(x, p.y, r * 0.45, x, p.y, r);
+      gr.addColorStop(0, 'rgba(4,18,8,0)'); gr.addColorStop(1, 'rgba(4,18,8,0.5)');
       c.fillStyle = gr; c.fillRect(0, 0, G.W, G.H);
     } },
   {

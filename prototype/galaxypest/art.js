@@ -201,8 +201,8 @@ const Art = (() => {
   }
   function pollen(c, t, big) {
     const r = big ? 6 : 4, p = 1 + Math.sin(t * 6) * 0.15;
-    ell(c, 0, 0, r * 2 * p, r * 2 * p, 0, 'rgba(198,255,77,0.18)');
-    ell(c, 0, 0, r, r, 0, big ? '#ffe066' : '#c6ff4d');
+    ell(c, 0, 0, r * 2 * p, r * 2 * p, 0, 'rgba(70,160,255,0.22)');
+    ell(c, 0, 0, r, r, 0, big ? '#7cc4ff' : '#3d9bff');
     ell(c, -r * 0.3, -r * 0.3, r * 0.35, r * 0.35, 0, '#fff');
   }
   function heart(c, t, s = 1) {
