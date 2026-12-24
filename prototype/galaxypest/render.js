@@ -510,18 +510,10 @@ const Render = (() => {
     Art.ell(c, p.x, p.y, 3.5, 3.5, 0, '#ff2d75'); Art.ell(c, p.x, p.y, 1.8, 1.8, 0, '#fff');
     unpj();
   }
-  // 먹는 것은 모두 파란 빛을 두른다 (해충·적 탄과 한눈에 구분되게)
-  function pickupGlow(it) {
-    const small = it.kind === 'xp', r = small ? 16 : it.kind === 'xpBig' ? 23 : 21, k = 0.75 + 0.25 * Math.sin(G.time * 6 + it.x);
-    c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.7 * k; c.drawImage(glowOf('#2f8dff'), -r, -r, r * 2, r * 2);
-    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    if (it.kind === 'heart' || it.kind === 'bomb') { c.strokeStyle = `rgba(150,210,255,${0.55 + 0.35 * k})`; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 15, 0, TAU2); c.stroke(); }
-  }
   function drawItems() {
     for (const it of G.items) {
       pj(it.x, it.y);
       c.save(); c.translate(it.x, it.y);
-      pickupGlow(it);
       if (it.kind === 'heart') { Art.ell(c, 0, 0, 12, 12, 0, 'rgba(255,77,109,0.2)'); Art.heart(c, G.time, 1.2 + Math.sin(G.time * 8) * 0.1); }
       else if (it.kind === 'bomb') Art.bombItem(c, G.time);
       else if (it.kind === 'chest') drawChest(it);
@@ -550,7 +542,7 @@ const Render = (() => {
     const p = G.p, W = G.W;
     // 경험치 바
     c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(0, 0, W, 5);
-    c.fillStyle = '#4aa8ff'; c.fillRect(0, 0, W * (p.xp / p.xpNext), 5);
+    c.fillStyle = '#2ff0ff'; c.fillRect(0, 0, W * (p.xp / p.xpNext), 5);
     txt(fmt(G.score), 12, 22, 20, '#fff');
     const where = `LV ${p.level}   ${Run.label()}${G.daily ? ' 📅' : ''}`;
     txt(where, 12, 42, 11, '#c6ff4d', 'left', FB);

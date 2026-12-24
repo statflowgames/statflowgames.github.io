@@ -1,5 +1,5 @@
 // tools/build_art.py 가 만드는 파일. 손으로 고치지 마세요.
-const ART_VER = 1798110509;
+const ART_VER = 1798114448;
 const ART_LIST = {
  "bg_w0": {},
  "bg_w1": {},

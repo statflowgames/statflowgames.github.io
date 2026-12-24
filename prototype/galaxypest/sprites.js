@@ -54,9 +54,7 @@ const Sprites = (() => {
       Art.pollen = (c, t, isBig) => {
         const s = (isBig && imgs.item_pollenBig) || imgs.item_pollen;
         if (!s) return S.codePollen(c, t, isBig);
-        c.save(); c.rotate(t * 1.5); S.blit(c, s, isBig ? 24 : 17); c.restore();
-        // 흰 테두리: 적 탄(흰 속 + 색 테두리)과 반대 모양이라 바로 구분된다
-        c.strokeStyle = '#ffffff'; c.lineWidth = 1.4; c.beginPath(); c.arc(0, 0, isBig ? 11.8 : 8.3, 0, Math.PI * 2); c.stroke();
+        c.save(); c.rotate(t * 1.5); S.blit(c, s, isBig ? 20 : 13); c.restore();
       };
     } else if (name === 'item_heart') Art.heart = (c, t, s = 1) => S.blit(c, sp, 20 * s);
     else if (name === 'item_bomb') Art.bombItem = (c, t) => { c.save(); c.translate(0, Math.sin(t * 4) * 1.5); S.blit(c, sp, 24); c.restore(); };
