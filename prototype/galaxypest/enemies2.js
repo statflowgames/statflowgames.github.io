@@ -52,7 +52,7 @@ Object.assign(ENEMIES, {
     update(e, dt) {
       e.mt -= dt;
       if (e.mode === 'dash') { e.x += e.vx * dt; e.y += e.vy * dt; if (e.mt <= 0) { e.mode = 'pause'; e.mt = 0.55; e.fired = false; } return; }
-      if (!e.fired && e.mt < 0.3) { e.fired = true; fanShot(e.x, e.y, aim(e), 2, 0.16, 200, { c: '#47e0ff' }); }
+      if (!e.fired && e.mt < 0.3) { e.fired = true; fanShot(e.x, e.y, aim(e), 2, 0.16, 200, { c: '#e3c2ff' }); }
       if (e.mt <= 0) {
         e.n++;
         const tx = e.n > 5 ? e.x + rand(-50, 50) : rand(30, G.W - 30), ty = e.n > 5 ? G.H + 100 : rand(60, G.H * 0.5);
@@ -105,7 +105,7 @@ Object.assign(ENEMIES, {
     init(e) { e.cd = 0.5; e.x0 = e.x; },
     update(e, dt) {
       e.y += 32 * dt; e.x = e.x0 + Math.sin(e.t * 0.8) * 40;
-      if ((e.cd -= dt) <= 0) { e.cd = 0.13 / G.fire; eShoot(e.x + rand(-14, 14), e.y, Math.PI / 2 + rand(-1.3, 1.3), rand(40, 70), { c: '#e0c8f0', r: 3, shape: 'dust', ay: 18, life: 6 }); }
+      if ((e.cd -= dt) <= 0) { e.cd = 0.13 / G.fire; eShoot(e.x + rand(-14, 14), e.y, Math.PI / 2 + rand(-1.3, 1.3), rand(40, 70), { c: '#e0c8f0', r: 3, shape: 'dust', ay: 18, life: 3.5 }); }
     },
     waves: [() => spawnEnemy('moth', rand(60, G.W - 60), -20, {}),
       () => { spawnEnemy('moth', G.W * 0.25, -20, {}); spawnEnemy('moth', G.W * 0.75, -50, {}); }] },
@@ -322,7 +322,7 @@ Object.assign(ENEMIES, {
       if (e.st === 'gone') { e.y += 80 * dt; return; }
       e.k -= dt;
       if (e.st === 'up') {
-        if (!e.s1 && e.k < 1.5) { e.s1 = true; ringShot(e.x, e.y, 12 + G.loop * 4, 105, { c: '#7fe0ff' }, rand(0, 1)); }
+        if (!e.s1 && e.k < 1.5) { e.s1 = true; ringShot(e.x, e.y, 12 + G.loop * 4, 105, { c: '#e3c2ff' }, rand(0, 1)); }
         if (!e.s2 && e.k < 0.5) { e.s2 = true; fanShot(e.x, e.y, aim(e), 3, 0.15, 190, { c: '#ffd23f' }); }
         if (e.k <= 0) { e.ghost = true; e.k = 1.5; e.tx = rand(30, G.W - 30); e.ty2 = rand(80, G.H * 0.5); e.st = ++e.n >= 3 ? 'gone' : 'down'; }
       } else if (e.st === 'down') {

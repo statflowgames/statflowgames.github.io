@@ -79,6 +79,10 @@ const Share = {
 };
 
 function toast(msg) {
+  // 결과 화면을 가리지 않게: 닫힌 뒤에 하나씩 보여 준다
+  if (typeof G !== 'undefined' && (G.state === 'over' || G.state === 'ending')) { (toast.q = toast.q || []).push(msg); toast.q.length = Math.min(3, toast.q.length); clearInterval(toast.w); toast.w = setInterval(() => { if (G.state === 'over' || G.state === 'ending') return; if (!toast.q.length) { clearInterval(toast.w); return; } toast(toast.q.shift()); }, 1300); return; }
+  // 대장·보스와 싸우는 중에는 이름과 체력 막대를 가리지 않게 기다린다
+  if (typeof G !== 'undefined' && G.state !== 'title' && G.phase === 'boss' && G.p) { (toast.b = toast.b || []).push(msg); if (!toast.bw) toast.bw = setInterval(() => { if (G.phase === 'boss' && G.p && G.state !== 'over' && G.state !== 'ending') return; const m = toast.b.shift(); if (!toast.b.length) { clearInterval(toast.bw); toast.bw = 0; } if (m) toast(m); }, 1500); return; }
   const el = $('toast'); el.textContent = msg; el.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2600);
 }

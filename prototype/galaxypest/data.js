@@ -61,7 +61,7 @@ const ENEMIES = {
       e.y += 38 * dt; e.x += Math.sin(e.t * 0.8) * 30 * dt;
       if ((e.cd -= dt) <= 0) {
         if (e.burst <= 0) e.burst = 3;
-        eShoot(e.x, e.y + 22, aim(e), 210, { c: '#5ef2ff', r: 5 });
+        eShoot(e.x, e.y + 22, aim(e), 210, { c: '#e3c2ff', r: 5 });
         e.burst--; e.cd = e.burst > 0 ? 0.13 : 1.8 / G.fire;
       }
     } },
@@ -179,7 +179,7 @@ const UPGRADES = [
   { id: 'magnet', icon: '🧲', max: 4, apply: p => p.magnet *= 1.5 },
   { id: 'shield', icon: '🛡️', max: 2, apply: p => { p.shieldMax++; p.shield = p.shieldMax; } },
   { id: 'hpmax', icon: '❤️', max: 3, apply: p => { p.hpMax++; p.hp++; } },
-  { id: 'heal', icon: '🩹', max: 99, cond: p => p.hp < p.hpMax, apply: p => p.hp = p.hpMax },
+  { id: 'heal', icon: '🩹', max: 99, cond: p => p.hp < p.hpMax, apply: p => p.hp = Math.min(p.hpMax, p.hp + 2) },
   { id: 'bomb', icon: '💣', max: 99, cond: p => p.bombs < 6, apply: p => p.bombs = Math.min(9, p.bombs + 2) },
   // 고를 업그레이드가 모자랄 때 채우는 카드 (다 채운 뒤에는 화면 없이 바로 지급)
   { id: 'bonus', icon: '⭐', max: Infinity, apply: p => { const n = bonusPts(); G.score += n; text(p.x, p.y - 30, '+' + fmt(n), '#ffd23f', 14); } },

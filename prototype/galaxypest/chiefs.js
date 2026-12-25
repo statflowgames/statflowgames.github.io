@@ -11,7 +11,7 @@ const CHIEF_MOVES = {
   web(b, dt, lt, r) { if ((b.cd -= dt) <= 0) { b.cd = r ? 0.55 : 0.75; fanShot(b.x, b.y + 20, aim(b), 3, 0.35, 85, { c: '#e0d4ff', r: 10, shape: 'web' }); } },
   lob(b, dt, lt, r) { if ((b.cd -= dt) <= 0) { b.cd = r ? 0.7 : 1.0; lob(b.x, b.y + 20, G.p.x, G.p.y, 0.9, { c: b.col, r: 7, shape: 'egg', burst: 10, bspd: 115, bc: b.col }); } },
   gas(b, dt, lt, r) { if ((b.cd -= dt) <= 0) { b.cd = r ? 0.8 : 1.1; ringShot(b.x, b.y, 8, 40, { ...GAS, life: 3 }, b.t); eShoot(b.x, b.y, aim(b), 60, { ...GAS, life: 4 }); } },
-  dust(b, dt, lt, r) { if ((b.cd -= dt) <= 0) { b.cd = r ? 0.03 : 0.04; eShoot(b.x + rand(-40, 40), b.y, Math.PI / 2 + rand(-1.2, 1.2), rand(40, 70), { c: '#e0c8f0', r: 3, shape: 'dust', ay: 18, life: 6 }); } },
+  dust(b, dt, lt, r) { if ((b.cd -= dt) <= 0) { b.cd = r ? 0.03 : 0.04; eShoot(b.x + rand(-40, 40), b.y, Math.PI / 2 + rand(-1.2, 1.2), rand(40, 70), { c: '#e0c8f0', r: 3, shape: 'dust', ay: 18, life: 3.5 }); } },
   gapring(b, dt, lt, r) {
     if ((b.cd -= dt) > 0) return;
     b.cd = r ? 1.2 : 1.6;

@@ -149,6 +149,7 @@ const Sound = (() => {
     if (last[name] && now - last[name] < gap) return false;
     last[name] = now; return true;
   }
+  let run = 0, runT = 0;
   const SFX = {
     shoot() { if (ok('shoot', 0.07)) tone(sfxGain, 'square', 1200, ctx.currentTime, 0.05, 0.035, 500); },
     missile() { if (ok('missile', 0.15)) noise(sfxGain, ctx.currentTime, 0.12, 0.08, 'bandpass', 3000, 800); },
@@ -157,7 +158,10 @@ const Sound = (() => {
       noise(sfxGain, t, 0.18, 0.3, 'lowpass', 3000, 200); tone(sfxGain, 'sine', 300, t, 0.12, 0.25, 60); },
     boom() { const t = ctx.currentTime;
       noise(sfxGain, t, 0.6, 0.6, 'lowpass', 2500, 60); tone(sfxGain, 'sine', 120, t, 0.5, 0.6, 25); },
-    pickup() { if (ok('pickup', 0.045)) tone(sfxGain, 'sine', 900 + Math.random() * 300, ctx.currentTime, 0.07, 0.07, 1800); },
+    // 이어서 먹을수록 음이 올라간다
+    pickup() { if (!ok('pickup', 0.045)) return; const t = ctx.currentTime; run = t - runT < 0.5 ? Math.min(run + 1, 24) : 0; runT = t;
+      const f = mtof(76 + [0, 2, 4, 7, 9][run % 5] + 12 * Math.floor(run / 10)); tone(sfxGain, 'sine', f, t, 0.08, 0.08, f * 1.5); },
+    fever() { const t = ctx.currentTime; [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => { tone(sfxGain, 'sawtooth', mtof(n), t + i * 0.04, 0.35, 0.09); tone(sfxGain, 'square', mtof(n + 12), t + i * 0.04, 0.2, 0.05); }); noise(sfxGain, t, 0.9, 0.35, 'lowpass', 400, 7000); tone(sfxGain, 'sine', 70, t + 0.28, 0.6, 0.7, 30); },
     heart() { const t = ctx.currentTime; [72, 76, 79].forEach((n, i) => tone(sfxGain, 'sine', mtof(n), t + i * 0.07, 0.15, 0.15)); },
     levelup() { const t = ctx.currentTime; [72, 76, 79, 84, 88].forEach((n, i) => tone(sfxGain, 'square', mtof(n), t + i * 0.06, 0.18, 0.09)); },
     select() { const t = ctx.currentTime; tone(sfxGain, 'triangle', 660, t, 0.08, 0.2); tone(sfxGain, 'triangle', 990, t + 0.06, 0.12, 0.2); },

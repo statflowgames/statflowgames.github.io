@@ -8,14 +8,14 @@ Object.assign(BOSSES, {
       const { mode, lt, rage } = bossMode(b, 4);
       if (mode !== 2) { b.ghost = false; drift(b, dt); }
       if (mode === 0) {
-        if ((b.cd -= dt) <= 0) { b.cd = rage ? 0.6 : 0.85; fanShot(b.x, b.y + 40, aim(b), 5, 0.3, 85, { c: '#7fe0ff', r: 8, shape: 'bubble', fuse: 1.5, burst: 6, bspd: 120, bc: '#bff0ff' }); }
+        if ((b.cd -= dt) <= 0) { b.cd = rage ? 0.6 : 0.85; fanShot(b.x, b.y + 40, aim(b), 5, 0.3, 85, { c: '#e3c2ff', r: 8, shape: 'bubble', fuse: 1.5, burst: 6, bspd: 120, bc: '#bff0ff' }); }
       } else if (mode === 1) {
-        if ((b.cd -= dt) <= 0) { b.cd = rage ? 0.07 : 0.1; for (let k = 0; k < 4; k++) eShoot(b.x, b.y, b.t * 1.7 + k * Math.PI / 2, 115, { c: '#7fe0ff', r: 5, shape: 'bubble' }); }
+        if ((b.cd -= dt) <= 0) { b.cd = rage ? 0.07 : 0.1; for (let k = 0; k < 4; k++) eShoot(b.x, b.y, b.t * 1.7 + k * Math.PI / 2, 115, { c: '#e3c2ff', r: 5, shape: 'bubble' }); }
       } else if (mode === 2) {
         if (lt > 0.3 && lt < 3.2) { b.ghost = true; if (!b.sub) { b.sub = 1; b.tx = rand(70, G.W - 70); } b.x += (b.tx - b.x) * dt * 2; }
         else if (lt >= 3.2 && b.sub === 1) {
           b.sub = 2; b.ghost = false; G.shake = 10; Sound.play('boom');
-          ringShot(b.x, b.y, rage ? 30 : 22, 130, { c: '#7fe0ff' }); ringShot(b.x, b.y, rage ? 30 : 22, 90, { c: '#bff0ff', r: 5 }, 0.1);
+          ringShot(b.x, b.y, rage ? 30 : 22, 130, { c: '#e3c2ff' }); ringShot(b.x, b.y, rage ? 30 : 22, 90, { c: '#ffd9f2', r: 5 }, 0.1);
         }
       } else {
         const cyc = Math.floor(lt / 1.6);

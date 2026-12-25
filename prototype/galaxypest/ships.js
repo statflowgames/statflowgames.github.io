@@ -64,11 +64,11 @@
 const SHIPS = [
   { id: 'spray', icon: '🚀', draw: (c, t) => Art.player(c, t), unlock: () => true },
   { id: 'hive', icon: '🐝', draw: Art.shipHive,
-    setup(p) { p.w.drone = 1; p.dmg *= 0.85; p.droneMul = 1.3; p.droneBonus = 1; },
-    unlock: () => Save.unlocked >= 10, prog: () => [Save.unlocked - 1, 9] }, // 월드 3 보스(9스테이지)를 잡으면 10스테이지가 열림
+    setup(p) { p.w.drone = 1; p.sprayMul = 0.85; p.droneMul = 1.3; p.droneBonus = 1; },
+    unlock: () => Save.unlocked >= 10, prog: () => [Math.floor((Save.unlocked - 1) / 3), 3] }, // 월드 3 보스
   { id: 'harpoon', icon: '🎯', draw: Art.shipHarpoon,
-    setup(p) { p.pierce = 1; p.dmg *= 1.4; p.rate *= 0.75; p.big = true; p.noSpread = true; },
-    unlock: () => Save.unlocked >= 16, prog: () => [Save.unlocked - 1, 15] }, // 월드 5 보스(15스테이지)
+    setup(p) { p.pierce = 1; p.dmg *= 1.4; p.haste *= 0.75; p.big = true; p.noSpread = true; },
+    unlock: () => Save.unlocked >= 16, prog: () => [Math.floor((Save.unlocked - 1) / 3), 5] }, // 월드 5 보스
   { id: 'bomber', icon: '💣', draw: Art.shipBomber,
     setup(p) { p.bombs += 2; p.hpMax--; p.hp--; p.bombRegen = 45; p.bombT = 0; p.bombVac = true; },
     unlock: () => Save.isCleared('normal') || Save.isCleared('hard') || Save.isCleared('nightmare') },
@@ -156,6 +156,23 @@ function syncShip() {
   if (!$('shipInfo').hidden) openShipInfo();
 }
 // 기체 정보 창
+// 정복표: 방역선마다 난이도 네 칸. 그 기체로 처음 깨면 👑과 백신 30
+Ships.masterD = (() => { try { return JSON.parse(localStorage.getItem('bugbuster.master') || '{}') || {}; } catch (e) { return {}; } })();
+Ships.master = function () {
+  const id = G.ship && G.ship.id || this.cur.id || this.cur, m = this.masterD[id] = this.masterD[id] || {};
+  if (m[G.diff]) return; m[G.diff] = 1; m.trail = G.diff;
+  try { localStorage.setItem('bugbuster.master', JSON.stringify(this.masterD)); } catch (e) {}
+  Lab.d.vax += 30; Lab.save(); G.masterNew = 30;
+};
+// 엔진 빛줄기: 정복한 난이도의 색 (칸을 누르면 고른다). 오늘의 도전 7일 연속이면 금색도
+const TRAIL = { easy: '#5dff8f', normal: '#4aa8ff', hard: '#ff8a2a', nightmare: '#d05aff', gold: '#ffd23f' };
+Ships.trailOpen = function (id, k) { return k === 'gold' ? Math.max(Daily.d.max || 0, Daily.d.streak || 0) >= 7 : !!(this.masterD[id] || {})[k]; };
+Ships.trail = function () { const id = this.cur.id, k = (this.masterD[id] || {}).trail; return k && this.trailOpen(id, k) ? TRAIL[k] : null; };
+Ships.setTrail = function (id, k) { if (!this.trailOpen(id, k)) return; const m = this.masterD[id] = this.masterD[id] || {}; m.trail = m.trail === k ? null : k; try { localStorage.setItem('bugbuster.master', JSON.stringify(this.masterD)); } catch (e) {} };
+function masterRow(id) {
+  const m = Ships.masterD[id] || {};
+  return `<div class="master">${['easy', 'normal', 'hard', 'nightmare'].map(d => `<i data-k="${d}" style="--tr:${TRAIL[d]}" class="${m[d] ? 'on' : ''}${m.trail === d ? ' sel' : ''}"><b>${m[d] ? '👑' : '💉30'}</b>${t('diff_' + d)}</i>`).join('')}<i data-k="gold" style="--tr:${TRAIL.gold}" class="${Ships.trailOpen(id, 'gold') ? 'on' : ''}${m.trail === 'gold' ? ' sel' : ''}"><b>🔥7</b>${Math.min(7, Math.max(Daily.d.max || 0, Daily.d.streak || 0))}/7</i></div>`;
+}
 function openShipInfo() {
   const s = SHIPS[Ships.view], open = Ships.isOpen(s.id), [name, short, good, special, weak] = tl('ships')[s.id];
   $('siName').textContent = `${s.icon} ${name}`;
@@ -165,6 +182,8 @@ function openShipInfo() {
   $('siRows').innerHTML = rows.map(([k, ic, v]) => `<div><small>${ic} ${t(k)}</small><span>${v}</span></div>`).join('') +
     (open ? `<div><small>🏆 ${t('shipBest')}</small><span>${fmt(best)}</span></div>`
           : `<div class="lock"><small>🔒 ${t('shipHow')}</small><span>${Ships.cond(s)}</span></div>`);
+  if (open) $('siRows').insertAdjacentHTML('beforeend', masterRow(s.id));
+  $('siRows').querySelectorAll('.master i.on').forEach(el => { el.onclick = () => { Ships.setTrail(s.id, el.dataset.k); Sound.init(); Sound.play('select'); openShipInfo(); }; });
   $('shipInfo').hidden = false;
 }
 function drawShipInfo(t) {

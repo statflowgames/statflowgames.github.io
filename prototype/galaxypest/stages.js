@@ -92,7 +92,7 @@ const Save = (() => {
 const AUTO_BUILD = ['dmg', 'rate', 'spread', 'dmg', 'drone', 'rate', 'homing', 'dmg', 'shield', 'spread', 'hpmax', 'dmg', 'rate', 'pierce',
   'drone', 'magnet', 'homing', 'dmg', 'spread', 'rate', 'shield', 'hpmax', 'dmg', 'homing', 'drone', 'pierce', 'rate', 'dmg', 'spread',
   'magnet', 'homing', 'dmg', 'hpmax', 'rate', 'pierce', 'dmg', 'magnet', 'rate', 'magnet'];
-const nextXp = x => Math.round(x * 1.12 + 4);
+const nextXp = x => Math.round(x * 1.135 + 5);
 function autoBuild(p, n) {
   let i = 0, done = 0;
   while (done < n && i < AUTO_BUILD.length * 3) {

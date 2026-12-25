@@ -135,13 +135,13 @@ I18N.en.weapons = {
   missile: ['Stinger Missiles', ['Homing missiles', '+1 missile', '+1 missile', 'Power +30%', '+1 missile'], 'Swarm Missiles', '8 missiles · explode on hit'],
   drone: ['Bee Drones', ['Drones that circle and shoot', '+1 drone', 'Drone fire rate +30%', '+1 drone', '+1 drone'], 'Escort Squadron', 'Drones fire homing stings and block bullets'],
   laser: ['Piercing Laser', ['A thick beam fired upward in bursts', 'Power +55%', 'Beam time +50%', 'Beam width +50%', 'Fires more often'], 'Solar Beam', 'The beam never stops'],
-  flame: ['Flamethrower', ['Keeps burning nearby enemies ahead', 'Range & power up', 'Range & power up', 'Range & power up', 'Range & power up'], 'Phoenix Flame', 'Long flame · 3× power'],
+  flame: ['Flamethrower', ['Keeps burning nearby enemies ahead', 'Range & power up', 'Range & power up', 'Range & power up', 'Range & power up'], 'Phoenix Flame', 'Long flame · 2× power'],
   saw: ['Orbit Saws', ['2 saws spinning around you', '+1 saw', 'Power +33%', '+1 saw', 'Wider orbit'], 'Storm Saws', '6 saws · they cut bullets'],
-  bolt: ['Chain Lightning', ['Strikes an enemy and jumps to the next', 'Chain +1', 'Power +30%', 'Fires more often', 'Chain +2'], 'Thundercloud', '3 bolts at once'],
+  bolt: ['Chain Lightning', ['Strikes an enemy and jumps to the next', 'Chain +1', 'Power +30%', 'Fires more often', 'Chain +2'], 'Thundercloud', '5 bolts at once'],
 };
 I18N.en.passives = {
   dmg: ['Concentrate', 'All weapon damage +15%'], rate: ['Turbo Pump', 'Sprayer & drone fire rate +10%'],
-  area: ['Wide Nozzle', 'Laser, flame, saw, lightning & blast size +12%'], cool: ['Coolant', 'Missile, laser & lightning cooldown -8%'],
+  area: ['Wide Nozzle', 'Laser, flame, saw, lightning, meteor, honey & blast size +12%'], cool: ['Coolant', 'Missile, laser, lightning, meteor & honey cooldown -8%'],
   magnet: ['Pollen Magnet', 'Pollen pickup range +30%'], shield: ['Net Shield', '+1 shield that blocks a hit (Lv 3: faster recharge)'],
   hpmax: ['Armor Plating', 'Max HP +1, HP +1'],
 };
@@ -149,3 +149,12 @@ I18N.en.passives = {
 (() => { const S = I18N["en"].ships; S.spray[2] = "Every weapon works equally well"; S.hive[2] = "Starts with Bee Drones"; S.hive[3] = "+1 drone · drone damage +30%"; S.harpoon[3] = "Level-ups add pierce & power to the sprayer · thick harpoons"; S.harpoon[4] = "Fire rate -25% · sprayer gains no streams"; S.bomber[5] = "Conquer the Pest Core on Normal or higher"; })();
 // 2.0: 시작 섹터 고르기
 Object.assign(I18N["en"].ui, {"startSel": "Where do you want to start?", "startHint": "Starting later gives you weapons and levels up front", "startFirst": "From the start", "startLv": "Lv {n} supplied", "startLock": "Beat a sector boss to start from the next sector"});
+// 2.0: 떼·폭주·갈림길·업적
+Object.assign(I18N["en"].ui, {"swarm": "BUG SWARM!", "routeTitle": "Where to next?", "feats": "Achievements", "evoDex": "Weapon Evolutions", "claim": "Claim", "streakN": "🔥 {n}-day streak", "tomorrow": "Come back tomorrow: 💉 +{n}", "nightmareLocked": "😈 Conquer the Pest Core on Hard to unlock", "unknownWhere": "Found in {n}.", "mapHint": "Each run crosses 4 worlds, then the Pest Core"});
+I18N["en"].feats = {"boss": "Defeat {n} bosses or chiefs", "evo": "Discover {n} weapon evolutions", "clear": "Conquer the Pest Core {n}x", "fever": "Trigger Fever {n}x", "gold": "Catch {n} golden bugs", "nohit": "Beat {n} bosses or chiefs unhurt", "daily": "Play {n} Daily Challenges", "dex": "Discover {n} kinds of bugs"};
+(() => { const L = I18N["en"]; L.missions.stage = "Clear {n} areas"; L.ships.harpoon[4] = "Fire rate -25% · sprayer gains no streams until evolved"; L.ships.hive[4] = "Sprayer damage -15%"; L.weapons.saw[1][0] = "2 saws spin around you · also thrown ahead"; })();
+// 2.0: 월드를 깨면 열리는 무기
+(() => { const L = I18N["en"]; Object.assign(L.ui, {"weaponNew": "🔓 New weapon! {name}", "weaponLock": "Beat the boss of {n} to unlock"}); Object.assign(L.weapons, {"meteor": ["Meteor Drop", ["Meteors crash onto enemies and explode", "Power +30%", "+1 meteor", "Blast size +30%", "+1 meteor"], "Meteor Shower", "6 meteors rain down"], "honey": ["Honey Pool", ["A pool that slows and melts bugs", "Size +20%", "Power +40%", "+1 pool", "Lasts 50% longer"], "Queen's Honeypot", "Huge pools that also melt bullets"]}); Object.assign(L.passives, {"luck": ["Lucky Antenna", "Critical chance +8% (2x damage)"], "grow": ["Royal Jelly", "XP +8%"]}); })();
+Object.assign(I18N["en"].ui, {"curseFire": "Enemy fire +20%", "curseFast": "Bug speed +25%"});
+// 2.0: 불꽃 단계 규칙·진화 짝
+(() => { const L = I18N["en"]; L.heat = ["Enemy bullets +8% faster", "Start with −1 HP", "Chiefs use signature attacks", "No hearts drop", "Two crowned elites", "More frequent boss attacks", "Boss HP +40%"]; L.syn = {"fh": "Honey pools burn for 2x damage", "bs": "Thrown saws spark lightning", "dm": "Drones fire missiles too", "lm": "Meteors land along the laser"}; L.upgrades.heal[1] = "Restore 2 HP"; })();

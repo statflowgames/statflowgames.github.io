@@ -56,7 +56,7 @@ const GIMMICKS = [
     } },
   {
     update(g, dt) {
-      if ((g.cd -= dt) <= 0) { g.cd = 0.55; eShoot(rand(10, G.W - 10), G.H + 10, -Math.PI / 2, rand(50, 80), { c: '#7fe0ff', r: rand(6, 10), shape: 'bubble', life: 16 }); }
+      if ((g.cd -= dt) <= 0) { g.cd = 0.55; eShoot(rand(10, G.W - 10), G.H + 10, -Math.PI / 2, rand(50, 80), { c: '#e3c2ff', r: rand(6, 10), shape: 'bubble', life: 16 }); }
     } },
   {
     update(g, dt) {

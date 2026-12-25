@@ -10,8 +10,8 @@ const Lab = {
   VAX_MUL: { easy: 0.7, normal: 1, hard: 1.5, nightmare: 2 },
   // val: 단계별 효과 수치 (문구의 {v} 자리)
   RESEARCH: [
-    { id: 'dmg', icon: '💥', cost: [20, 40, 70, 110, 160], val: n => n * 4 },
-    { id: 'rate', icon: '⚡', cost: [20, 40, 70, 110, 160], val: n => n * 3 },
+    { id: 'dmg', icon: '💥', cost: [20, 40, 70, 110, 160], val: n => n * 6 },
+    { id: 'rate', icon: '⚡', cost: [20, 40, 70, 110, 160], val: n => n * 4 },
     { id: 'magnet', icon: '🧲', cost: [15, 35, 60], val: n => n * 10 },
     { id: 'bomb', icon: '💣', cost: [40, 90, 160], val: n => n },
     { id: 'hp', icon: '❤️', cost: [120, 300], val: n => n },
@@ -25,7 +25,7 @@ const Lab = {
     { id: 'bombpow', icon: '🧨', cost: [70, 150, 250], val: n => n * 30 },
     { id: 'dodge', icon: '⏱️', cost: [80, 180], val: n => +(n * 0.3).toFixed(1) },
     // 끝없는 연구: 단계 끝 없음, 비용 250 → 300 → 350 ...
-    { id: 'endless', icon: '♾️', endless: true, cost: [], val: n => n },
+    { id: 'endless', icon: '♾️', endless: true, cost: [], val: n => n * 2 },
   ],
   ADV: ['reroll', 'prep', 'shield0', 'drone0', 'bossdmg', 'bombpow', 'dodge', 'endless'],
   tab: 0, // 연구소 화면에서 보고 있는 칸 (0 기본, 1 고급)
@@ -56,8 +56,8 @@ const Lab = {
   },
   // 새 판 시작 때 (자동 보급 뒤에) 연구 효과를 붙인다
   apply(p) {
-    p.dmg *= 1 + this.lv('dmg') * 0.04;
-    p.rate *= 1 + this.lv('rate') * 0.03;
+    p.dmg *= 1 + this.lv('dmg') * 0.06;
+    p.haste *= 1 + this.lv('rate') * 0.04;
     p.magnet *= 1 + this.lv('magnet') * 0.1;
     p.bombs += this.lv('bomb');
     p.hpMax += this.lv('hp'); p.hp += this.lv('hp');
@@ -72,7 +72,7 @@ const Lab = {
     p.bossMul = 1 + this.lv('bossdmg') * 0.06;
     p.bombMul = 1 + this.lv('bombpow') * 0.3;
     p.dodge = this.lv('dodge') * 0.3;
-    p.dmg *= 1 + this.lv('endless') * 0.01;
+    p.dmg *= 1 + this.lv('endless') * 0.02;
   },
 
   // ---- 판 안에서 백신 얻기 ----
@@ -81,7 +81,7 @@ const Lab = {
   earn(n, x, y, raw) {
     if (!G.p) return;
     // 백신 배양기: 보스 첫 처치 보너스(raw)에는 붙지 않음
-    const add = raw ? n : n * (this.VAX_MUL[G.diff] || 1) * (1 + this.lv('vaxeff') * 0.1);
+    const add = raw ? n : n * (this.VAX_MUL[G.diff] || 1) * (1 + this.lv('vaxeff') * 0.1) * (1 + Heat.vax(G.diff, G.heat || 0));
     G.vax += add;
     const whole = Math.floor(G.vax + 1e-6) - G.vaxBanked;
     if (whole > 0) { G.vaxBanked += whole; this.d.vax += whole; this.save(); }
@@ -100,15 +100,15 @@ const Lab = {
   },
   // 결과 화면 '백신 2배 받기': 판마다 1번, 그때까지 이번 판에 얻은 만큼 한 번 더
   // 광고 제거를 산 사람은 광고 없이 바로 받는다
-  canDouble() { return !G.vaxDoubled && (G.vaxBanked || 0) > 0 && (Purchase.adFree || Ads.canRevive()); },
+  canDouble() { return (G.vaxBanked || 0) > (G.vaxBonus || 0) && (Purchase.adFree || Ads.canRevive()); },
   async double(id) {
     const b = $(id + 'X2');
     if (!b || b.disabled || !this.canDouble()) return;
     b.disabled = true;
     const ok = Purchase.adFree || await Ads.rewarded();
     if (!ok) { b.textContent = t('reviveFail'); return; }
-    const n = G.vaxBanked;
-    G.vaxDoubled = true; G.vaxBonus = n; this.d.vax += n; this.save();
+    const n = G.vaxBanked - (G.vaxBonus || 0); // 2배 받고 부활했으면 그 뒤에 번 것만
+    G.vaxDoubled = true; G.vaxBonus = G.vaxBanked; this.d.vax += n; this.save();
     Sound.play('levelup'); UI.vax(id); syncLabBtn();
   },
   // 보스(마더 버그 포함) 첫 처치 보너스: 보스마다 한 번 (무한 모드 보스는 제외)
@@ -126,13 +126,14 @@ function openLab() {
   renderMissions();
   $('labVax').textContent = fmt(Lab.vax);
   // 기본 / 고급 칸: 살 수 있는 연구가 있는 칸에 빨간 점
-  const inTab = (r, k) => Lab.ADV.includes(r.id) === (k === 1);
-  [0, 1].forEach(k => {
-    const tb = $(k ? 'labTabA' : 'labTabB');
+  const inTab = (r, k) => k < 2 && Lab.ADV.includes(r.id) === (k === 1);
+  [0, 1, 2].forEach(k => {
+    const tb = $(['labTabB', 'labTabA', 'labTabF'][k]);
     tb.classList.toggle('on', Lab.tab === k);
-    tb.classList.toggle('dot', Lab.RESEARCH.some(r => inTab(r, k) && Lab.canBuy(r.id)));
+    tb.classList.toggle('dot', k === 2 ? Feats.anyReady() : Lab.RESEARCH.some(r => inTab(r, k) && Lab.canBuy(r.id)));
     tb.onclick = () => { if (Lab.tab !== k) { Lab.tab = k; Sound.play('select'); openLab(); } };
   });
+  if (Lab.tab === 2) { renderFeats(box); $('lab').hidden = false; return; }
   const list = Lab.RESEARCH.filter(r => inTab(r, Lab.tab));
   list.forEach(r => {
     const n = Lab.lv(r.id), max = r.endless ? Infinity : r.cost.length, cost = Lab.cost(r.id), [name, desc] = tl('lab')[r.id];
@@ -162,4 +163,4 @@ function openLab() {
   $('lab').hidden = false;
 }
 // 타이틀의 연구소 버튼: 강화할 수 있는 게 있으면 빨간 점
-function syncLabBtn() { $('labBtn').classList.toggle('dot', Lab.anyBuyable()); }
+function syncLabBtn() { $('labBtn').classList.toggle('dot', Lab.anyBuyable() || Feats.anyReady()); }
