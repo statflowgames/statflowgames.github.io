@@ -1,0 +1,42 @@
+<!doctype html><meta charset=utf-8><title>Loop Studio · 마켓 설치</title>
+<script src="https://js.puter.com/v2/"></script>
+<h1>Loop Studio · 운영자용 체험 마켓</h1>
+<p>현재 계정에 독립된 Puter 워커 한 개를 만들고 연결을 확인합니다. 개인 작품은 전송하지 않습니다.</p>
+<button id="start">마켓 워커 만들기</button> <button id="test">연결 확인</button>
+<pre id="status"></pre>
+<script>
+const out=document.querySelector('pre'), show=s=>out.textContent+='\n'+s
+let name=sessionStorage.getItem('ls-market-install'),url
+if(name)start.textContent='마켓 워커 코드 갱신'
+show(puter.auth.isSignedIn()?'로그인됨':'로그인 필요')
+async function check(){
+ const {uuid}=await puter.auth.getUser()
+ url='https://'+name+'.puter.work'
+ show(url)
+ const res=await puter.workers.exec(url+'/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:uuid,op:'read'})})
+ show('HTTP '+res.status)
+ const data=await res.json()
+ show(data.items?'마켓 연결 성공':data.error?.slice?.(0,100)||'응답 오류')
+}
+const err=e=>show(String(e?.message||e?.error?.message||e?.code||e).slice(0,180))
+test.onclick=()=>check().catch(err)
+start.onclick=async()=>{
+ start.disabled=true
+ try{
+ if(!puter.auth.isSignedIn()){await puter.auth.signIn({attempt_temp_user_creation:false});show('로그인됨');return}
+ const who=await puter.auth.getUser()
+ if(who.is_temp||!who.uuid)throw Error('정식 계정 필요')
+ const n=name||'loopstudio-'+crypto.randomUUID().slice(0,12)
+ const file=n+'.js'
+ show('코드 저장 '+n)
+ await puter.fs.write(file,"// Loop Studio trial. One immutable design per listing, one receipt per buyer/design.\nrouter.get('/health',()=>({version:1}))\nrouter.post('/market',async ({user,request})=>{\n const fail=error=>({error})\n if(!user?.puter)return fail('로그인이 필요해요.')\n const account=await (user.puter.getUser?user.puter.getUser():user.puter.auth.getUser())\n const owner=account.uuid\n const body=await request.json()\n if(!owner||owner!==body.scope||account.is_temp)return fail('계정을 확인하고 다시 로그인해 주세요.')\n const kv=me.puter.kv, products='ls1:p:', receipts='ls1:b:'+owner+':'\n const values=async prefix=>(await kv.list(prefix+'*',true)).map(x=>x.value)\n const {op,id}=body\n const prices={mini:0,scarf:2500,bear:4800}\n if(op==='add'){\n   const p=body.item\n   if(!p||![[p.title,75],[p.artist,32],[p.description,500]].every(([v,n])=>typeof v==='string'&&v.trim()&&v.length<=n)\n     ||!Number.isSafeInteger(p.price)||p.price<0||p.price>1000000||!Array.isArray(p.parts)||!p.parts.length||p.parts.length>24\n     ||!p.parts.every(a=>a?.p&&Array.isArray(a.p.colors)&&typeof a.name==='string')\n     ||!Number.isSafeInteger(body.stitches)||body.stitches<1)return fail('상품 정보를 확인하세요.')\n   if(new TextEncoder().encode(JSON.stringify(p)).length>350000)return fail('체험판 도안은 350KB까지 등록할 수 있어요.')\n   const all=await values(products)\n   if(all.length>=100||all.filter(x=>x.owner===owner).length>=15)return fail('체험판 등록 한도에 도달했어요.')\n   const item={id:'ls-'+crypto.randomUUID(),artist:p.artist,title:p.title,description:p.description,price:p.price,parts:p.parts,single:!!p.single}\n   await kv.set(products+item.id,{owner,item,at:Date.now(),stitches:body.stitches})\n }else if(op==='buy'||op==='hide'){\n   const sample=typeof id==='string'&&Object.prototype.hasOwnProperty.call(prices,id)\n   if(!sample&&(typeof id!=='string'||!/^ls-[a-f0-9-]{36}$/.test(id)))return fail('없는 상품이에요.')\n   const record=sample?null:await kv.get(products+id)\n   if(op==='hide'){\n     if(record?.owner!==owner||typeof body.hidden!=='boolean')return fail('작가만 변경할 수 있어요.')\n     record.item.hidden=body.hidden\n     await kv.set(products+id,record)\n   }else if(!await kv.get(receipts+id)){\n     if(!sample&&(!record||record.item.hidden)||body.price!==(sample?prices[id]:record.item.price))return fail('판매 상태가 바뀌었어요. 새로고침하세요.')\n     await kv.set(receipts+id,{id:crypto.randomUUID(),at:Date.now(),product:id})\n   }\n }else if(op!=='read')return fail('잘못된 요청이에요.')\n const [rows,orders]=await Promise.all([values(products),values(receipts)])\n const newest=(a,b)=>b.at-a.at\n const items=[],others=[]\n for(const row of rows.sort(newest)){\n   const {parts,...meta}=row.item\n   if(row.owner===owner)items.push(row.item)\n   else if(!meta.hidden)others.push({...meta,parts:[],preview:{count:parts.length,round:!!parts[0].p.round,stitches:row.stitches,colors:parts[0].p.colors.filter(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)).slice(0,5)}})\n }\n return {items,others,orders:orders.sort(newest).map(o=>({...o,item:rows.find(r=>r.item.id===o.product)?.item}))}\n})\n")
+ if(!name){
+ show('워커 생성')
+ const result=await puter.workers.create(n,file,{sandbox:true})
+ name=n;sessionStorage.setItem('ls-market-install',n);show(result.url)
+ start.textContent='마켓 워커 코드 갱신'
+ }
+ await check()
+ }catch(e){err(e)}finally{start.disabled=false}
+}
+</script>
